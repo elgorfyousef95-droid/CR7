@@ -394,8 +394,11 @@ export default function HomePage() {
     if (!prompt) return;
     setAiBusy(true); setAiAnswer(""); setError("");
     try {
+      const session = await supabase?.auth.getSession();
+      const accessToken = session?.data.session?.access_token;
+      if (!accessToken) { setAiAnswer("سجّل الدخول لاستخدام LELO AI."); return; }
       const response = await fetch("/api/ai", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + accessToken },
         body: JSON.stringify({ prompt }),
       });
       const result = await response.json();
