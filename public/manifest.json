@@ -1,0 +1,14 @@
+{
+  "name": "LELO CHAT",
+  "short_name": "LELO",
+  "description": "تطبيق LELO CHAT للمراسلة والتواصل",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080d18",
+  "theme_color": "#080d18",
+  "icons": []
+}
