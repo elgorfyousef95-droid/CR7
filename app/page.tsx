@@ -191,6 +191,18 @@ export default function HomePage() {
   }, [activeChat?.id, profile?.id, online]);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedTab = params.get("tab");
+    if (requestedTab && ["chats", "status", "calls", "contacts", "ai", "settings"].includes(requestedTab)) setTab(requestedTab as Tab);
+    if (params.get("show_notifications") === "1") setShowNotifications(true);
+    const conversationId = params.get("conversation_id");
+    if (conversationId && chats.length) {
+      const match = chats.find((chat) => chat.id === conversationId);
+      if (match) { setTab("chats"); setActiveChat(match); }
+    }
+  }, [chats]);
+
+  useEffect(() => {
     if (!profile || !supabase || !online) return;
     const channel = supabase.channel("lelo-notifications-" + profile.id)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: "user_id=eq." + profile.id }, (event) => {
