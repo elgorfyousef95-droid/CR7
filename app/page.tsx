@@ -301,9 +301,12 @@ export default function HomePage() {
       const { error: sendError } = await supabase.from("messages").insert({
         conversation_id: activeChat.id, sender_id: profile.id, body: text, message_type: "text", client_message_id: local.id,
       });
-      if (!sendError) {
+      if (!sendError || sendError.code === "23505") {
+        updateLocalMessage(local.id, { status: "sent" });
         setLocalMessages((items) => items.map((item) => item.id === local.id ? { ...item, status: "sent" } : item));
         await loadChats();
+      } else {
+        setNotice("الرسالة محفوظة محليًا، وستتم إعادة المحاولة عند عودة الاتصال.");
       }
     }
   }
