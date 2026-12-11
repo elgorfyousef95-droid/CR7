@@ -166,3 +166,31 @@ export function LeloDevicesPage() {
   useEffect(()=>{setDevice(/Android/i.test(navigator.userAgent)?"هاتف أو جهاز Android الحالي":/iPhone|iPad/i.test(navigator.userAgent)?"جهاز Apple الحالي":"المتصفح الحالي")},[]);
   return <LeloShell title="الأجهزة والجلسات" subtitle="معلومات الجلسة التي تستخدمها الآن."><section className="v2-panel"><div className="v2-setting-row"><Smartphone/><span><b>{device}</b><small>الجلسة الحالية · يتم الاحتفاظ بها حتى تسجيل الخروج</small></span><i className="v2-current-device">نشطة</i></div><div className="v2-notice">لا توفر قاعدة البيانات الحالية سجلًا مستقلًا للأجهزة والجلسات المرتبطة، لذلك لا يمكن عرض أجهزة أخرى أو إنهاء جلسة بعينها من هذه الشاشة بعد.</div></section></LeloShell>;
 }
+
+
+export function LeloConversationPage({ conversationId }: { conversationId: string }) {
+  const [profileId,setProfileId]=useState(""); const [title,setTitle]=useState("محادثة"); const [messages,setMessages]=useState<Array<{id:string;sender_id:string;body:string;created_at:string;client_message_id?:string|null}>>([]);
+  const [draft,setDraft]=useState(""); const [online,setOnline]=useState(true); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
+  useEffect(()=>{const client=getSupabase();let alive=true;let channel:ReturnType<typeof client.channel>|null=null;const on=()=>setOnline(true),off=()=>setOnline(false);window.addEventListener("online",on);window.addEventListener("offline",off);setOnline(navigator.onLine);
+    void(async()=>{if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session){return;}if(!alive)return;setProfileId(session.user.id);
+      const {data:conversation,error:conversationError}=await client.from("conversations").select("id,title,conversation_type").eq("id",conversationId).maybeSingle();if(conversationError||!conversation){if(alive)setError("المحادثة غير متاحة أو ليس لديك صلاحية لفتحها.");return;}
+      let display=conversation.title||"محادثة فردية";if(conversation.conversation_type==="direct"){const {data:members}=await client.from("conversation_members").select("user_id").eq("conversation_id",conversationId).neq("user_id",session.user.id).limit(1);const other=members?.[0]?.user_id;if(other){const {data:p}=await client.from("member_directory").select("full_name,username").eq("id",other).maybeSingle();display=p?.full_name||p?.username||display;}}
+      if(alive)setTitle(display);
+      const load=async()=>{const {data}=await client.from("messages").select("id,sender_id,body,created_at,client_message_id").eq("conversation_id",conversationId).is("deleted_at",null).order("created_at",{ascending:true}).limit(150);if(alive&&data)setMessages(data as typeof messages);};
+      await load();channel=client.channel("lelo-v2-conversation-"+conversationId).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversationId},payload=>{const row=payload.new as typeof messages[number];if(alive)setMessages(current=>current.some(x=>x.id===row.id||x.client_message_id===row.client_message_id)?current:[...current,row]);}).subscribe();
+    })();
+    return()=>{alive=false;window.removeEventListener("online",on);window.removeEventListener("offline",off);if(channel&&client)void client.removeChannel(channel)};
+  },[conversationId]);
+  async function send(){const body=draft.trim();if(!body||!profileId||busy)return;const client=getSupabase();if(!client)return;setBusy(true);setError("");setDraft("");const localId=crypto.randomUUID();const now=new Date().toISOString();const local={id:localId,sender_id:profileId,body,created_at:now,client_message_id:localId};setMessages(old=>[...old,local]);
+    if(!navigator.onLine){setError("تم حفظ الرسالة على الشاشة مؤقتًا. ستحتاج مزامنة عند عودة الاتصال.");setBusy(false);return;}
+    const {error:sendError}=await client.from("messages").insert({conversation_id:conversationId,sender_id:profileId,body,message_type:"text",client_message_id:localId});
+    if(sendError){setError("تعذر إرسال الرسالة إلى الخادم. حاول مرة أخرى.");setMessages(old=>old.filter(x=>x.id!==localId));setDraft(body);}else{await client.from("conversations").update({updated_at:now}).eq("id",conversationId);}
+    setBusy(false);
+  }
+  return <LeloShell title={title} subtitle={online?"محادثة مباشرة · مزامنة الخادم":"غير متصل · الرسائل الجديدة لن تُرسل حتى عودة الاتصال."}>
+    <section className="v2-panel v2-conversation"><div className="v2-conversation-head"><Link href="/chats" className="v2-secondary">رجوع للمحادثات</Link><span className={online?"v2-online":"v2-offline"}>{online?"متصل":"غير متصل"}</span></div>
+      <div className="v2-message-list">{messages.map(m=><div key={m.id} className={m.sender_id===profileId?"v2-message own":"v2-message"}><p>{m.body}</p><time>{new Date(m.created_at).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})}</time></div>)}{!messages.length&&<div className="v2-empty"><MessageCircle size={25}/><b>ابدأ المحادثة</b><span>اكتب أول رسالة بينك وبين الطرف الآخر.</span></div>}</div>
+      {error&&<div className="v2-notice">{error}</div>}<div className="v2-compose"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")void send()}} placeholder="اكتب رسالة..." /><button className="v2-primary" onClick={()=>void send()} disabled={!draft.trim()||busy}>{busy?"إرسال...":"إرسال"}</button></div>
+    </section>
+  </LeloShell>;
+}
