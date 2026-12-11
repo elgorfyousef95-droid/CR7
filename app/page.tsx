@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { CSSProperties } from "react";
 import {
   ArrowLeft, ArrowRight, Bell, Camera, Check, CheckCheck, ChevronLeft, CircleUserRound,
   Clock3, Compass, FilePlus2, ImagePlus, LockKeyhole, LogOut, Menu, MessageCircle,
@@ -478,7 +477,7 @@ export default function HomePage() {
   }
 
   return (
-    <main className={`app-shell ${prefs.theme === "light" ? "light-theme" : ""}`} style={{ "--wallpaper": currentWallpaper.style } as CSSProperties}>
+    <main className={`app-shell ${prefs.theme === "light" ? "light-theme" : ""}`}>
       <header className="topbar">
         <div className="top-brand"><span className="brand-mark"><MessageCircle size={18} /></span><span>LELO <b>CHAT</b></span></div>
         <div className="top-actions">
