@@ -21,6 +21,7 @@ export default function IntroPage() {
     <div className="intro-image"/>
     <div className="intro-vignette"/>
     <div className="intro-top"><div className="intro-brand"><span>CR</span><b>7</b></div><span className="intro-edition">FOOTBALL UNIVERSE <i/> 2027</span></div>
+    <div className="intro-ball" aria-hidden="true"><span/></div>
     <div className="intro-center">
       <div className="intro-overline"><span/> THE GAME IS YOURS <span/></div>
       <div className="intro-title">اكتب <em>تاريخك</em></div>
