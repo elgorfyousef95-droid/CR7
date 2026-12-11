@@ -21,3 +21,5 @@
 .request-pending{font-size:9px;color:#e4c48b;background:rgba(228,196,139,.09);border:1px solid rgba(228,196,139,.14);padding:5px 9px;border-radius:20px}
 
 .message-image,.message-video{display:block;max-width:min(100%,320px);max-height:300px;border-radius:11px;margin-bottom:6px;object-fit:cover}.message-audio{display:block;max-width:260px;width:100%;height:38px;margin:3px 0}.message-file{display:flex;align-items:center;gap:8px;color:#b8f5e9;text-decoration:none;padding:5px 0;max-width:250px;overflow-wrap:anywhere}.message-file svg{flex:none}
+
+.recording-btn{width:36px;height:36px;display:grid;place-items:center;border:1px solid rgba(255,123,145,.35);border-radius:12px;background:rgba(255,123,145,.13);color:#ff9cac;animation:recordPulse 1.1s ease-in-out infinite}@keyframes recordPulse{50%{box-shadow:0 0 0 6px rgba(255,123,145,.08)}}
