@@ -121,7 +121,9 @@ export default function HomePage() {
       const configResponse = await fetch(base + "/functions/v1/lames-push", { headers: { apikey: key, Authorization: "Bearer " + token } });
       const config = await configResponse.json();
       if (!configResponse.ok || !config.publicKey) throw new Error("تعذر تجهيز الإشعارات");
-      const encodedKey = config.publicKey.replace(/-/g, "+").replace(/_/g, "/");\n      const paddedKey = encodedKey + "=".repeat((4 - encodedKey.length % 4) % 4);\n      const applicationServerKey = Uint8Array.from(atob(paddedKey), (c) => c.charCodeAt(0));
+      const encodedKey = config.publicKey.replace(/-/g, "+").replace(/_/g, "/");
+      const paddedKey = encodedKey + "=".repeat((4 - encodedKey.length % 4) % 4);
+      const applicationServerKey = Uint8Array.from(atob(paddedKey), (c) => c.charCodeAt(0));
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
       const response = await fetch(base + "/functions/v1/lames-push", { method: "POST", headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + token }, body: JSON.stringify({ action: "register", subscription: subscription.toJSON() }) });
