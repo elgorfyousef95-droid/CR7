@@ -13,6 +13,17 @@ import { getSupabase } from "@/lib/supabase";
 import { readLocalMessages, saveLocalMessage, type LocalMessage, readSettings, saveSettings, readCachedChats, saveCachedChats, updateLocalMessage } from "@/lib/offline";
 
 type Screen = "splash" | "welcome" | "signup" | "login" | "recover" | "app";
+
+async function readEdgeFunctionError(error: unknown): Promise<string | null> {
+  const context = (error as { context?: Response } | null)?.context;
+  if (context && typeof context.clone === "function") {
+    try {
+      const payload = await context.clone().json();
+      if (typeof payload?.error === "string" && payload.error.trim()) return payload.error;
+    } catch { /* Fall back to the generic client message. */ }
+  }
+  return error instanceof Error ? error.message : null;
+}
 type Tab = "home" | "chats" | "status" | "calls" | "contacts" | "ai" | "settings";
 type Profile = { id: string; full_name?: string; username?: string; avatar_path?: string | null; phone?: string };
 type ChatPreview = { id: string; title: string; last: string; time: string; unread: number; avatar?: string | null; type: string; otherUserId?: string };
@@ -360,7 +371,8 @@ export default function HomePage({ initialTab = "home", initialConversationId }:
         : { action, identifier: login.phone, phone: login.phone, password: login.password };
       const { data, error: invokeError } = await supabase.functions.invoke("lelo-auth", { body });
       if (invokeError || data?.error || !data?.session) {
-        setError(data?.error || invokeError?.message || "تعذر إتمام العملية. راجع البيانات وحاول مرة أخرى.");
+        const backendMessage = invokeError ? await readEdgeFunctionError(invokeError) : null;
+        setError(data?.error || backendMessage || "تعذر إتمام العملية. راجع البيانات وحاول مرة أخرى.");
         return;
       }
       const { error: sessionError } = await supabase.auth.setSession({
