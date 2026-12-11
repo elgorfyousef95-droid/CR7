@@ -2,6 +2,21 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 export async function POST(request: Request) {
+  const authHeader = request.headers.get("authorization") || "";
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!authHeader.startsWith("Bearer ") || !supabaseUrl || !supabaseKey) {
+    return NextResponse.json({ error: "يجب تسجيل الدخول لاستخدام LELO AI." }, { status: 401 });
+  }
+  const authClient = createClient(supabaseUrl, supabaseKey, {
+    global: { headers: { Authorization: authHeader } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const { data: authData, error: authError } = await authClient.auth.getUser();
+  if (authError || !authData.user) {
+    return NextResponse.json({ error: "انتهت جلسة الدخول. سجّل الدخول مرة أخرى." }, { status: 401 });
+  }
+
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const token = process.env.CLOUDFLARE_API_TOKEN;
   if (!accountId || !token) {
