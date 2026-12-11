@@ -86,7 +86,7 @@ html,body{background:#050b18}
 .mode-card{background:linear-gradient(145deg,#112747,#09152a);border-color:#a6c5f329;border-radius:9px;position:relative;overflow:hidden}
 .mode-card:before{content:"";position:absolute;inset:0;opacity:.18;background-size:cover;background-position:center;pointer-events:none}
 .mode-match:before{background-image:url('https://images.unsplash.com/photo-1517466787929-bc90951d0974?auto=format&fit=crop&w=700&q=80')}
-.mode-squad:before{background-image:url('https://images.unsplash.com/photo-1574629810360-7ef曝?auto=format&fit=crop&w=700&q=80')}
+.mode-squad:before{background-image:url('https://images.unsplash.com/photo-1518604666860-9ed391f76460?auto=format&fit=crop&w=700&q=80')}
 .mode-tourney:before{background-image:url('https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=700&q=80')}
 .mode-card>*{position:relative;z-index:1}
 .mode-card:hover{border-color:#f3c75b80;background:#142c4d}
