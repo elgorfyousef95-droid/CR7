@@ -1,0 +1,168 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { getSupabase } from "@/lib/supabase";
+import { Home, MessageCircle, RadioTower, Phone, Users, Sparkles, Settings, Bell, UserRound, LogOut, Wifi, WifiOff, ShieldCheck, Search, ArrowLeft, Plus, LockKeyhole, Smartphone, Palette, Moon, Sun, Eye, EyeOff } from "lucide-react";
+
+type Account = { id: string; full_name: string; username: string; avatar_path?: string | null; phone?: string };
+const nav = [
+  ["/home", "الرئيسية", Home], ["/chats", "المحادثات", MessageCircle], ["/status", "الحالات", RadioTower],
+  ["/calls", "المكالمات", Phone], ["/contacts", "جهات الاتصال", Users], ["/ai", "LELO AI", Sparkles],
+  ["/settings", "الإعدادات", Settings],
+] as const;
+
+export function LeloShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [account, setAccount] = useState<Account | null>(null);
+  const [ready, setReady] = useState(false);
+  const [online, setOnline] = useState(true);
+  useEffect(() => {
+    const client = getSupabase();
+    let alive = true;
+    setOnline(navigator.onLine);
+    const on = () => setOnline(true), off = () => setOnline(false);
+    window.addEventListener("online", on); window.addEventListener("offline", off);
+    void (async () => {
+      if (!client) { router.replace("/"); return; }
+      const { data: { session } } = await client.auth.getSession();
+      if (!alive) return;
+      if (!session?.user?.id) { router.replace("/"); return; }
+      const { data } = await client.from("profiles").select("id,full_name,username,avatar_path").eq("id", session.user.id).maybeSingle();
+      if (!alive) return;
+      let cached: Partial<Account> = {};
+      try { cached = JSON.parse(localStorage.getItem("lelo.profile") || "{}"); } catch {}
+      const next: Account = { id: session.user.id, full_name: data?.full_name || cached.full_name || "عضو LELO", username: data?.username || cached.username || "lelo_member", avatar_path: data?.avatar_path || cached.avatar_path || null, phone: session.user.phone || cached.phone };
+      localStorage.setItem("lelo.profile", JSON.stringify(next)); setAccount(next); setReady(true);
+    })();
+    return () => { alive = false; window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+  }, [router]);
+  async function signOut() {
+    await getSupabase()?.auth.signOut();
+    localStorage.removeItem("lelo.profile");
+    router.replace("/");
+  }
+  if (!ready || !account) return <main className="v2-loading"><div className="v2-mark">L</div><strong>LELO CHAT</strong><span>جارٍ تجهيز مساحتك...</span></main>;
+  const avatar = account.avatar_path ? <img src={account.avatar_path} alt="" /> : <span>{account.full_name.slice(0,1)}</span>;
+  return <main className="v2-app">
+    <aside className="v2-sidebar">
+      <Link href="/home" className="v2-brand"><span className="v2-brand-mark">L</span><span>LELO <b>CHAT</b><small>تواصل أقرب</small></span></Link>
+      <div className="v2-account"><div className="v2-avatar">{avatar}</div><div><strong>{account.full_name}</strong><small>@{account.username}</small></div><Link href="/profile" aria-label="الملف الشخصي"><UserRound size={18}/></Link></div>
+      <nav className="v2-nav">{nav.map(([href,label,Icon]) => <Link key={href} href={href} className={pathname === href || (href === "/chats" && pathname.startsWith("/chat/")) ? "active" : ""}><Icon size={19}/><span>{label}</span></Link>)}</nav>
+      <div className="v2-sidebar-bottom"><span className={online ? "v2-online" : "v2-offline"}>{online ? <Wifi size={14}/> : <WifiOff size={14}/>} {online ? "متصل" : "غير متصل"}</span><button onClick={() => void signOut()}><LogOut size={17}/> تسجيل الخروج</button></div>
+    </aside>
+    <section className="v2-main">
+      <header className="v2-topbar"><div><span className="v2-kicker">مساحة التواصل الخاصة بك</span><h1>{title}</h1><p>{subtitle}</p></div><div className="v2-top-actions"><Link href="/chats" aria-label="بحث في المحادثات"><Search size={19}/></Link><Link href="/notifications" aria-label="الإشعارات"><Bell size={19}/></Link><Link href="/profile" className="v2-top-avatar">{avatar}</Link></div></header>
+      <div className="v2-content">{children}</div>
+      <footer className="v2-footer"><span>LELO CHAT</span><span><ShieldCheck size={13}/> بياناتك ضمن حسابك</span></footer>
+    </section>
+    <nav className="v2-mobile-nav">{nav.slice(0,5).map(([href,label,Icon]) => <Link key={href} href={href} className={pathname === href ? "active" : ""}><Icon size={19}/><small>{label}</small></Link>)}<Link href="/settings" className={pathname === "/settings" ? "active" : ""}><Settings size={19}/><small>الإعدادات</small></Link></nav>
+  </main>;
+}
+
+export function LeloHomeDashboard() {
+  const [account, setAccount] = useState<Account | null>(null);
+  const [stats, setStats] = useState({ chats: 0, unread: 0, stories: 0, contacts: 0 });
+  const [recent, setRecent] = useState<Array<{id:string;title:string;last:string;time:string}>>([]);
+  useEffect(() => {
+    const client = getSupabase(); let alive = true;
+    void (async () => {
+      if (!client) return;
+      const { data: { session } } = await client.auth.getSession(); if (!session) return;
+      const { data: profile } = await client.from("profiles").select("id,full_name,username,avatar_path").eq("id",session.user.id).maybeSingle();
+      if (alive) setAccount(profile as Account);
+      const { data: members } = await client.from("conversation_members").select("conversation_id,last_read_at").eq("user_id",session.user.id).is("archived_at",null);
+      const ids = (members || []).map(x=>x.conversation_id);
+      const { data: conversations } = ids.length ? await client.from("conversations").select("id,title,conversation_type,updated_at").in("id",ids).order("updated_at",{ascending:false}).limit(5) : {data:[]};
+      const { count: storyCount } = await client.from("lames_stories").select("id",{count:"exact",head:true}).gt("expires_at",new Date().toISOString());
+      const { count: contactCount } = await client.from("lames_contacts").select("contact_user_id",{count:"exact",head:true}).eq("owner_id",session.user.id);
+      const rows = await Promise.all((conversations || []).map(async c => {
+        const {data:m}=await client.from("messages").select("body,created_at").eq("conversation_id",c.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
+        return {id:c.id,title:c.title || (c.conversation_type==="group"?"مجموعة":"محادثة جديدة"),last:m?.body || "ابدأ المحادثة",time:m?.created_at ? new Date(m.created_at).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : ""};
+      }));
+      if (alive) { setRecent(rows); setStats({chats:ids.length,unread:0,stories:storyCount||0,contacts:contactCount||0}); }
+    })();
+    return ()=>{alive=false;};
+  },[]);
+  return <LeloShell title="الرئيسية" subtitle="كل ما تحتاجه للتواصل في مكان واحد.">
+    <section className="v2-hero"><div className="v2-hero-copy"><span className="v2-eyebrow">LELO · YOUR SPACE</span><h2>أهلًا {account?.full_name || "بك"}،<br/>خلّي التواصل أسهل.</h2><p>محادثاتك وأصدقاؤك ولحظاتك اليومية، بتنظيم واضح وتجربة أسرع.</p><div className="v2-actions"><Link href="/chats" className="v2-primary">افتح المحادثات <ArrowLeft size={17}/></Link><Link href="/contacts" className="v2-secondary">اكتشف الأصدقاء</Link></div></div><div className="v2-hero-art"><div className="v2-orbit"/><div className="v2-orbit second"/><div className="v2-hero-symbol"><MessageCircle size={52}/></div><span className="v2-float f1"><Users size={19}/></span><span className="v2-float f2"><RadioTower size={19}/></span></div></section>
+    <section className="v2-stats"><Link href="/chats"><MessageCircle/><strong>{stats.chats}</strong><span>محادثات</span></Link><Link href="/status"><RadioTower/><strong>{stats.stories}</strong><span>حالات نشطة</span></Link><Link href="/contacts"><Users/><strong>{stats.contacts}</strong><span>جهات اتصال</span></Link><Link href="/notifications"><Bell/><strong>{stats.unread}</strong><span>إشعارات غير مقروءة</span></Link></section>
+    <section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">آخر نشاط</span><h2>أحدث المحادثات</h2></div><Link href="/chats">عرض الكل <ArrowLeft size={15}/></Link></div>
+      {recent.length ? recent.map(row=><Link href={"/chat/"+row.id} className="v2-chat-row" key={row.id}><span className="v2-chat-avatar">{row.title.slice(0,1)}</span><span className="v2-chat-copy"><b>{row.title}</b><small>{row.last}</small></span><time>{row.time}</time></Link>) : <div className="v2-empty"><MessageCircle size={26}/><b>لسه مفيش محادثات</b><span>ابدأ بإضافة صديق أو افتح محادثاتك.</span><Link href="/contacts" className="v2-secondary">إضافة جهة اتصال</Link></div>}
+    </section>
+    <section className="v2-quick-grid"><Link href="/status"><RadioTower/><b>الحالات</b><span>شارك لحظاتك وشاهد تحديثات أصدقائك</span></Link><Link href="/calls"><Phone/><b>المكالمات</b><span>سجل وتجربة الاتصال</span></Link><Link href="/settings"><Settings/><b>تخصيص LELO</b><span>المظهر والخصوصية والإشعارات</span></Link></section>
+  </LeloShell>;
+}
+
+export function LeloChatsPage() {
+  const [items,setItems] = useState<Array<{id:string;title:string;last:string;time:string;type:string}>>([]);
+  const [query,setQuery] = useState("");
+  const [loading,setLoading] = useState(true);
+  useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;const {data:members}=await client.from("conversation_members").select("conversation_id").eq("user_id",session.user.id).is("archived_at",null);const ids=(members||[]).map(x=>x.conversation_id);if(!ids.length){if(alive){setItems([]);setLoading(false)}return;}const {data:conversations}=await client.from("conversations").select("id,title,conversation_type,updated_at").in("id",ids).order("updated_at",{ascending:false});const rows=await Promise.all((conversations||[]).map(async c=>{const {data:m}=await client.from("messages").select("body,created_at").eq("conversation_id",c.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(1).maybeSingle();return{id:c.id,title:c.title||(c.conversation_type==="group"?"مجموعة":"محادثة فردية"),last:m?.body||"ابدأ المحادثة الآن",time:m?.created_at?new Date(m.created_at).toLocaleString("ar-EG",{dateStyle:"short",timeStyle:"short"}):"",type:c.conversation_type}}));if(alive){setItems(rows);setLoading(false)}})();return()=>{alive=false}},[]);
+  const visible=items.filter(x=>x.title.toLowerCase().includes(query.toLowerCase())||x.last.toLowerCase().includes(query.toLowerCase()));
+  return <LeloShell title="المحادثات" subtitle="محادثاتك الفردية والجماعية في مساحة مستقلة.">
+    <div className="v2-toolbar"><label className="v2-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="ابحث في المحادثات"/></label><Link href="/contacts" className="v2-primary"><Plus size={17}/> محادثة جديدة</Link></div>
+    <section className="v2-panel v2-chat-list"><div className="v2-panel-head"><div><span className="v2-eyebrow">INBOX</span><h2>كل الرسائل</h2></div><span className="v2-count">{items.length} محادثة</span></div>
+      {loading?<div className="v2-empty">جارٍ تحميل المحادثات...</div>:visible.length?visible.map(row=><Link href={"/chat/"+row.id} className="v2-chat-row" key={row.id}><span className="v2-chat-avatar">{row.title.slice(0,1)}</span><span className="v2-chat-copy"><b>{row.title}</b><small>{row.last}</small></span><span className="v2-chat-meta"><small>{row.type==="group"?"مجموعة":"فردية"}</small><time>{row.time}</time></span><ArrowLeft size={17}/></Link>):<div className="v2-empty"><MessageCircle size={28}/><b>{query?"لا توجد نتائج مطابقة":"لا توجد محادثات بعد"}</b><span>ابدأ محادثة جديدة من جهات الاتصال.</span><Link href="/contacts" className="v2-secondary">استكشاف الأعضاء</Link></div>}
+    </section>
+  </LeloShell>;
+}
+
+export function LeloSettingsPage() {
+  const [prefs,setPrefs]=useState({notifications:true,online:true,readReceipts:true,wallpaper:"aurora"});
+  const [privateProfile,setPrivateProfile]=useState(false);
+  const [saved,setSaved]=useState("");
+  useEffect(()=>{try{setPrefs({...prefs,...JSON.parse(localStorage.getItem("lelo.v2.preferences")||"{}")});setPrivateProfile(JSON.parse(localStorage.getItem("lelo.privacy")||"{}").privateProfile===true)}catch{}},[]);
+  function toggle(key:"notifications"|"online"|"readReceipts"){const next={...prefs,[key]:!prefs[key]};setPrefs(next);localStorage.setItem("lelo.v2.preferences",JSON.stringify(next));if(key==="online"){localStorage.setItem("lelo.privacy",JSON.stringify({...JSON.parse(localStorage.getItem("lelo.privacy")||"{}"),showOnline:next.online}))}setSaved("تم حفظ الإعداد على هذا الجهاز.");}
+  async function changePrivacy(value:boolean){const client=getSupabase();const {data:{session}}=await client!.auth.getSession();if(!session)return;const {error}=await client!.from("profiles").update({is_private:value}).eq("id",session.user.id);if(error){setSaved("تعذر تحديث خصوصية الحساب. راجع اتصال قاعدة البيانات.");return;}setPrivateProfile(value);localStorage.setItem("lelo.privacy",JSON.stringify({...JSON.parse(localStorage.getItem("lelo.privacy")||"{}"),privateProfile:value}));setSaved("تم تحديث خصوصية الحساب على الخادم.");}
+  return <LeloShell title="الإعدادات" subtitle="تحكم في حسابك وخصوصيتك وتجربة استخدام LELO.">
+    {saved&&<div className="v2-notice">{saved}</div>}
+    <div className="v2-settings-grid">
+      <section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">ACCOUNT</span><h2>الحساب</h2></div><UserRound/></div><Link href="/profile" className="v2-setting-row"><UserRound/><span><b>الملف الشخصي</b><small>الاسم والصورة وبيانات الحساب</small></span><ArrowLeft/></Link><Link href="/privacy" className="v2-setting-row"><ShieldCheck/><span><b>الخصوصية والأمان</b><small>إعدادات ظهور الحساب</small></span><ArrowLeft/></Link><Link href="/devices" className="v2-setting-row"><Smartphone/><span><b>الأجهزة والجلسات</b><small>معلومات الجهاز الحالي وإدارة تسجيل الخروج</small></span><ArrowLeft/></Link></section>
+      <section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">PREFERENCES</span><h2>التفضيلات</h2></div><Palette/></div>
+        <button className="v2-setting-row" onClick={()=>toggle("notifications")}><Bell/><span><b>الإشعارات داخل التطبيق</b><small>إظهار التنبيهات أثناء استخدام LELO</small></span><i className={prefs.notifications?"v2-toggle on":"v2-toggle"}/></button>
+        <button className="v2-setting-row" onClick={()=>toggle("online")}><Eye/><span><b>إظهار حالة الاتصال</b><small>السماح للأصدقاء برؤية أنك متصل</small></span><i className={prefs.online?"v2-toggle on":"v2-toggle"}/></button>
+        <button className="v2-setting-row" onClick={()=>toggle("readReceipts")}><EyeOff/><span><b>مؤشرات قراءة الرسائل</b><small>تفضيل محلي لحين ربطه بنظام الرسائل</small></span><i className={prefs.readReceipts?"v2-toggle on":"v2-toggle"}/></button>
+        <button className="v2-setting-row" onClick={()=>void changePrivacy(!privateProfile)}><LockKeyhole/><span><b>الحساب الخاص</b><small>تحديث خصوصية الحساب في قاعدة البيانات</small></span><i className={privateProfile?"v2-toggle on":"v2-toggle"}/></button>
+      </section>
+      <section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">APPEARANCE</span><h2>المظهر</h2></div><Moon/></div><div className="v2-wallpapers">{[["aurora","الشفق"],["ocean","المحيط"],["violet","بنفسجي"],["midnight","منتصف الليل"]].map(([id,label])=><button key={id} className={prefs.wallpaper===id?"selected":""} onClick={()=>{const next={...prefs,wallpaper:id};setPrefs(next);localStorage.setItem("lelo.v2.preferences",JSON.stringify(next));setSaved("تم حفظ الخلفية على هذا الجهاز.");}}><span className={"wallpaper "+id}/>{label}</button>)}</div></section>
+    </div>
+  </LeloShell>;
+}
+
+export function LeloCallsPage() {
+  return <LeloShell title="المكالمات" subtitle="سجل المكالمات وإعدادات الاتصال.">
+    <section className="v2-call-hero"><div><span className="v2-eyebrow">VOICE & VIDEO</span><h2>المكالمات الصوتية والمرئية</h2><p>واجهة المكالمات جاهزة كقسم مستقل، لكن لا يوجد حاليًا مزود اتصال أو خدمة WebRTC مرتبطة بالمشروع. لن أعرض زر اتصال يوهمك أنه يعمل قبل ربط الإشارة والصوت والفيديو واختبارها بين حسابين.</p></div><div className="v2-call-icon"><Phone size={40}/><Video size={28}/></div></section>
+    <section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">CALL HISTORY</span><h2>سجل المكالمات</h2></div></div><div className="v2-empty"><Phone size={27}/><b>لا يوجد سجل مكالمات متاح</b><span>قاعدة البيانات الحالية لا تحتوي جدول سجل مكالمات خاصًا بـ LELO.</span></div></section>
+  </LeloShell>;
+}
+
+export function LeloContactsPage() {
+  const [query,setQuery]=useState("");const [results,setResults]=useState<Array<{id:string;full_name:string;username:string;avatar_path?:string}>>([]);const [busy,setBusy]=useState(false);const [message,setMessage]=useState("");
+  async function search(){const client=getSupabase();if(!client||query.trim().length<3){setMessage("اكتب 3 أحرف على الأقل للبحث.");return;}setBusy(true);setMessage("");const {data:{session}}=await client.auth.getSession();if(!session){setBusy(false);return;}const {data,error}=await client.from("member_directory").select("id,full_name,username,avatar_path").eq("is_private",false).ilike("username","%"+query.trim()+"%").neq("id",session.user.id).limit(20);if(error)setMessage("تعذر البحث في دليل الأعضاء. تحقق من صلاحيات قاعدة البيانات.");else setResults(data||[]);setBusy(false);}
+  async function add(person:{id:string;full_name:string;username:string}){const client=getSupabase();if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;const {error}=await client.from("friend_requests").insert({sender_id:session.user.id,receiver_id:person.id,status:"pending"});setMessage(error?"تعذر إرسال الطلب؛ قد يكون هناك طلب سابق.":"تم إرسال طلب الصداقة.");}
+  return <LeloShell title="جهات الاتصال" subtitle="ابحث عن أعضاء LELO وأرسل طلبات التواصل.">
+    <section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">DISCOVER PEOPLE</span><h2>اعثر على أصدقائك</h2></div><Users/></div><div className="v2-toolbar"><label className="v2-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")void search()}} placeholder="اسم المستخدم (3 أحرف أو أكثر)"/></label><button className="v2-primary" onClick={()=>void search()} disabled={busy}>{busy?"جارٍ البحث...":"بحث"}</button></div>{message&&<p className="v2-notice">{message}</p>}{results.map(person=><div className="v2-chat-row" key={person.id}><span className="v2-chat-avatar">{person.full_name?.slice(0,1)||"L"}</span><span className="v2-chat-copy"><b>{person.full_name}</b><small>@{person.username}</small></span><button className="v2-secondary" onClick={()=>void add(person)}>إضافة</button></div>)}{!results.length&&<div className="v2-empty"><Users size={27}/><b>ابحث عن شخص بالاسم المستخدم</b><span>لن نعرض الحسابات الخاصة في نتائج البحث العامة.</span></div>}</section>
+  </LeloShell>;
+}
+
+export function LeloStatusPage() {
+  const [stories,setStories]=useState<Array<{id:string;caption:string|null;media_type:string;url:string;name:string}>>([]);
+  useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;const {data}=await client.from("lames_stories").select("id,user_id,media_path,media_type,caption,created_at,expires_at").gt("expires_at",new Date().toISOString()).order("created_at",{ascending:false}).limit(50);const rows=await Promise.all((data||[]).map(async s=>{const {data:p}=await client.from("member_directory").select("full_name,username").eq("id",s.user_id).maybeSingle();const {data:u}=await client.storage.from("chat-media").createSignedUrl(s.media_path,1800);return{id:s.id,caption:s.caption,media_type:s.media_type,url:u?.signedUrl||"",name:p?.full_name||p?.username||"عضو LELO"}}));if(alive)setStories(rows.filter(x=>x.url))})();return()=>{alive=false}},[]);
+  return <LeloShell title="الحالات" subtitle="لحظات الأصدقاء التي ما زالت متاحة."><section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">STORIES</span><h2>الحالات الحديثة</h2></div><RadioTower/></div>{stories.length?<div className="v2-story-grid">{stories.map(s=><article key={s.id} className="v2-story">{s.media_type==="video"?<video src={s.url} controls playsInline/>:<img src={s.url} alt={s.name}/>}<b>{s.name}</b>{s.caption&&<small>{s.caption}</small>}</article>)}</div>:<div className="v2-empty"><RadioTower size={27}/><b>لا توجد حالات نشطة</b><span>ستظهر هنا الحالات التي تسمح صلاحيات قاعدة البيانات بعرضها.</span></div>}</section></LeloShell>;
+}
+
+export function LeloNotificationsPage() {
+  const [items,setItems]=useState<Array<{id:string;title:string;body:string;created_at:string;is_read:boolean}>>([]);
+  useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;const {data}=await client.from("notifications").select("id,title,body,created_at,is_read").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(60);if(alive)setItems(data||[])})();return()=>{alive=false}},[]);
+  async function mark(id:string){const client=getSupabase();if(!client)return;await client.from("notifications").update({is_read:true,read_at:new Date().toISOString()}).eq("id",id);setItems(old=>old.map(x=>x.id===id?{...x,is_read:true}:x));}
+  return <LeloShell title="الإشعارات" subtitle="تابع التنبيهات والتحديثات المرتبطة بحسابك."><section className="v2-panel">{items.length?items.map(n=><button key={n.id} className="v2-notification" onClick={()=>void mark(n.id)}><span className={n.is_read?"":"unread"}/><span><b>{n.title}</b><small>{n.body}</small><time>{new Date(n.created_at).toLocaleString("ar-EG")}</time></span></button>):<div className="v2-empty"><Bell size={27}/><b>لا توجد إشعارات</b><span>ستظهر التحديثات الجديدة هنا.</span></div>}</section></LeloShell>;
+}
+
+export function LeloDevicesPage() {
+  const [device,setDevice]=useState("جهازك الحالي");
+  useEffect(()=>{setDevice(/Android/i.test(navigator.userAgent)?"هاتف أو جهاز Android الحالي":/iPhone|iPad/i.test(navigator.userAgent)?"جهاز Apple الحالي":"المتصفح الحالي")},[]);
+  return <LeloShell title="الأجهزة والجلسات" subtitle="معلومات الجلسة التي تستخدمها الآن."><section className="v2-panel"><div className="v2-setting-row"><Smartphone/><span><b>{device}</b><small>الجلسة الحالية · يتم الاحتفاظ بها حتى تسجيل الخروج</small></span><i className="v2-current-device">نشطة</i></div><div className="v2-notice">لا توفر قاعدة البيانات الحالية سجلًا مستقلًا للأجهزة والجلسات المرتبطة، لذلك لا يمكن عرض أجهزة أخرى أو إنهاء جلسة بعينها من هذه الشاشة بعد.</div></section></LeloShell>;
+}
