@@ -121,7 +121,7 @@ export default function HomePage() {
       const configResponse = await fetch(base + "/functions/v1/lames-push", { headers: { apikey: key, Authorization: "Bearer " + token } });
       const config = await configResponse.json();
       if (!configResponse.ok || !config.publicKey) throw new Error("تعذر تجهيز الإشعارات");
-      const applicationServerKey = Uint8Array.from(atob(config.publicKey.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+      const encodedKey = config.publicKey.replace(/-/g, "+").replace(/_/g, "/");\n      const paddedKey = encodedKey + "=".repeat((4 - encodedKey.length % 4) % 4);\n      const applicationServerKey = Uint8Array.from(atob(paddedKey), (c) => c.charCodeAt(0));
       const registration = await navigator.serviceWorker.ready;
       const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
       const response = await fetch(base + "/functions/v1/lames-push", { method: "POST", headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + token }, body: JSON.stringify({ action: "register", subscription: subscription.toJSON() }) });
@@ -155,6 +155,39 @@ export default function HomePage() {
     setChats(previews);
   }
 
+  useEffect(() => {
+    if (!activeChat || !profile || !supabase || !online) return;
+    let cancelled = false;
+    const refreshMessages = async () => {
+      const { data } = await supabase.from("messages")
+        .select("id,conversation_id,sender_id,body,created_at")
+        .eq("conversation_id", activeChat.id).is("deleted_at", null)
+        .order("created_at", { ascending: true }).limit(120);
+      if (cancelled || !data) return;
+      const remote: LocalMessage[] = data.map((row) => ({
+        id: row.id, conversationId: row.conversation_id, senderId: row.sender_id,
+        body: row.body, createdAt: row.created_at, status: "sent",
+      }));
+      setLocalMessages((current) => [
+        ...current.filter((item) => item.conversationId !== activeChat.id || item.status === "queued"),
+        ...remote,
+      ]);
+      await supabase.from("conversation_members").update({ last_read_at: new Date().toISOString() })
+        .eq("conversation_id", activeChat.id).eq("user_id", profile.id);
+    };
+    void refreshMessages();
+    const channel = supabase.channel("lelo-messages-" + activeChat.id)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: "conversation_id=eq." + activeChat.id }, (event) => {
+        const row = event.new as { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
+        if (row.sender_id === profile.id) return;
+        setLocalMessages((current) => current.some((item) => item.id === row.id) ? current : [...current, {
+          id: row.id, conversationId: row.conversation_id, senderId: row.sender_id,
+          body: row.body, createdAt: row.created_at, status: "sent",
+        }]);
+      }).subscribe();
+    return () => { cancelled = true; void supabase.removeChannel(channel); };
+  }, [activeChat?.id, profile?.id, online]);
+
   async function finishAuth(action: "signup" | "signin") {
     setError(""); setNotice("");
     if (!supabase) { setError("إعداد الاتصال بقاعدة البيانات غير مكتمل."); return; }
@@ -172,7 +205,7 @@ export default function HomePage() {
     setLoading(true);
     try {
       const body = action === "signup"
-        ? { action, username: signup.username, phone: signup.phone, password: signup.password, full_name: signup.fullName }
+        ? { action, username: signup.username, phone: signup.phone, password: signup.password, full_name: signup.fullName, recovery_code: signup.recovery }
         : { action, identifier: login.phone, phone: login.phone, password: login.password };
       const { data, error: invokeError } = await supabase.functions.invoke("lelo-auth", { body });
       if (invokeError || data?.error || !data?.session) {
@@ -424,7 +457,7 @@ export default function HomePage() {
                   <div className="conversation-head"><button className="mobile-back" onClick={() => setActiveChat(null)}><ArrowRight size={19} /></button><div className="chat-avatar small">{activeChat.title.slice(0, 1)}</div><div className="conversation-person"><strong>{activeChat.title}</strong><small>{online ? "متاح على LELO" : "غير متصل · ستُحفظ الرسائل للإرسال لاحقًا"}</small></div><button className="icon-btn"><Phone size={18} /></button><button className="icon-btn"><Video size={19} /></button><button className="icon-btn"><MoreHorizontal size={20} /></button></div>
                   <div className="message-stream">
                     {messagesForActive.length === 0 && <div className="day-divider"><span>ابدأ المحادثة</span></div>}
-                    {messagesForActive.map((message) => <div className="message-line own" key={message.id}><div className="message-bubble">{message.body}<div className="message-meta">{new Date(message.createdAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}{message.status === "sent" ? <CheckCheck size={13} /> : <Clock3 size={12} />}</div></div></div>)}
+                    {messagesForActive.map((message) => <div className={message.senderId === profile?.id ? "message-line own" : "message-line incoming"} key={message.id}><div className="message-bubble">{message.body}<div className="message-meta">{new Date(message.createdAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}{message.status === "sent" ? <CheckCheck size={13} /> : <Clock3 size={12} />}</div></div></div>)}
                   </div>
                   <div className="composer"><button className="icon-btn"><Plus size={20} /></button><button className="icon-btn"><Paperclip size={18} /></button><input value={messageText} onChange={(e) => setMessageText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void sendMessage(); }} placeholder="اكتب رسالتك..." /><button className="send-btn" onClick={() => void sendMessage()} disabled={!messageText.trim()}><Send size={18} /></button></div>
                 </> : <div className="conversation-empty"><div className="large-brand"><MessageCircle size={42} /></div><h2>مرحبًا بك في LELO CHAT</h2><p>اختر محادثة من القائمة أو ابدأ تواصلًا جديدًا مع أصدقائك.</p><div className="encryption-caption"><LockKeyhole size={14} /> مساحة تواصل خاصة بك</div></div>}
