@@ -43,6 +43,7 @@ export default function HomePage() {
   const [localMessages, setLocalMessages] = useState<LocalMessage[]>([]);
   const [activeChat, setActiveChat] = useState<ChatPreview | null>(null);
   const [messageText, setMessageText] = useState("");
+  const [attachmentBusy, setAttachmentBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchText, setSearchText] = useState("");
   const [signup, setSignup] = useState({ fullName: "", username: "", phone: "", password: "", confirm: "", recovery: "" });
