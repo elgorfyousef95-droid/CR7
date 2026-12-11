@@ -180,11 +180,46 @@ export function LeloCallsPage() {
 }
 
 export function LeloContactsPage() {
-  const [query,setQuery]=useState("");const [results,setResults]=useState<Array<{id:string;full_name:string;username:string;avatar_path?:string}>>([]);const [busy,setBusy]=useState(false);const [message,setMessage]=useState("");
-  async function search(){const client=getSupabase();if(!client||query.trim().length<3){setMessage("اكتب 3 أحرف على الأقل للبحث.");return;}setBusy(true);setMessage("");const {data:{session}}=await client.auth.getSession();if(!session){setBusy(false);return;}const {data,error}=await client.from("member_directory").select("id,full_name,username,avatar_path").eq("is_private",false).ilike("username","%"+query.trim()+"%").neq("id",session.user.id).limit(20);if(error)setMessage("تعذر البحث في دليل الأعضاء. تحقق من صلاحيات قاعدة البيانات.");else setResults(data||[]);setBusy(false);}
-  async function add(person:{id:string;full_name:string;username:string}){const client=getSupabase();if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;const {error}=await client.from("friend_requests").insert({sender_id:session.user.id,receiver_id:person.id,status:"pending"});setMessage(error?"تعذر إرسال الطلب؛ قد يكون هناك طلب سابق.":"تم إرسال طلب الصداقة.");}
-  return <LeloShell title="جهات الاتصال" subtitle="ابحث عن أعضاء LELO وأرسل طلبات التواصل.">
-    <section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">DISCOVER PEOPLE</span><h2>اعثر على أصدقائك</h2></div><Users/></div><div className="v2-toolbar"><label className="v2-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")void search()}} placeholder="اسم المستخدم (3 أحرف أو أكثر)"/></label><button className="v2-primary" onClick={()=>void search()} disabled={busy}>{busy?"جارٍ البحث...":"بحث"}</button></div>{message&&<p className="v2-notice">{message}</p>}{results.map(person=><div className="v2-chat-row" key={person.id}><span className="v2-chat-avatar">{person.full_name?.slice(0,1)||"L"}</span><span className="v2-chat-copy"><b>{person.full_name}</b><small>@{person.username}</small></span><button className="v2-secondary" onClick={()=>void add(person)}>إضافة</button></div>)}{!results.length&&<div className="v2-empty"><Users size={27}/><b>ابحث عن شخص بالاسم المستخدم</b><span>لن نعرض الحسابات الخاصة في نتائج البحث العامة.</span></div>}</section>
+  const router=useRouter();
+  const [query,setQuery]=useState("");
+  const [results,setResults]=useState<Array<{id:string;full_name:string;username:string;avatar_path?:string}>>([]);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState("");
+  async function search(){
+    const client=getSupabase();if(!client||query.trim().length<3){setMessage("اكتب 3 أحرف على الأقل للبحث.");return;}
+    setBusy(true);setMessage("");const {data:{session}}=await client.auth.getSession();if(!session){setBusy(false);return;}
+    const {data,error}=await client.from("member_directory").select("id,full_name,username,avatar_path").eq("is_private",false).ilike("username","%"+query.trim()+"%").neq("id",session.user.id).limit(20);
+    if(error)setMessage("تعذر البحث في دليل الأعضاء. تحقق من صلاحيات قاعدة البيانات.");else setResults(data||[]);setBusy(false);
+  }
+  async function add(person:{id:string;full_name:string;username:string}){
+    const client=getSupabase();if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;
+    setBusy(true);setMessage("");
+    const {data:existing}=await client.from("friend_requests").select("id,sender_id,receiver_id,status").or("and(sender_id.eq."+session.user.id+",receiver_id.eq."+person.id+"),and(sender_id.eq."+person.id+",receiver_id.eq."+session.user.id+")").order("created_at",{ascending:false}).limit(1).maybeSingle();
+    let accepted=existing?.status==="accepted";
+    if(existing?.status==="pending"&&existing.receiver_id===session.user.id){
+      const {error}=await client.from("friend_requests").update({status:"accepted",updated_at:new Date().toISOString()}).eq("id",existing.id).eq("receiver_id",session.user.id);
+      accepted=!error;
+    }
+    if(!accepted&&!existing){
+      const {error}=await client.from("friend_requests").insert({sender_id:session.user.id,receiver_id:person.id,status:"pending"});
+      if(error){setMessage("تعذر إرسال طلب الصداقة؛ قد يكون هناك طلب سابق.");setBusy(false);return;}
+      setMessage("تم إرسال طلب الصداقة. ستتمكن من بدء المحادثة بعد الموافقة.");setBusy(false);return;
+    }
+    if(!accepted&&existing?.status==="pending"){setMessage("طلب الصداقة مُرسل بالفعل، بانتظار الموافقة.");setBusy(false);return;}
+    const pair=[session.user.id,person.id].sort();const directKey=pair.join(":");
+    let {data:conversation}=await client.from("conversations").select("id").eq("direct_key",directKey).maybeSingle();
+    if(!conversation){
+      const {data:created,error:createError}=await client.from("conversations").insert({conversation_type:"direct",created_by:session.user.id,direct_key:directKey}).select("id").single();
+      if(createError||!created){setMessage("تم قبول الصداقة لكن تعذر إنشاء المحادثة.");setBusy(false);return;}
+      const {error:memberError}=await client.from("conversation_members").insert(pair.map(user_id=>({conversation_id:created.id,user_id,member_role:"member"})));
+      if(memberError){setMessage("تم إنشاء المحادثة لكن تعذرت إضافة أحد الطرفين. حاول مرة أخرى.");setBusy(false);return;}
+      conversation=created;
+    }
+    await client.from("lames_contacts").upsert({owner_id:session.user.id,contact_user_id:person.id,display_name:person.full_name||person.username});
+    setBusy(false);router.push("/chat/"+conversation.id);
+  }
+  return <LeloShell title="جهات الاتصال" subtitle="ابحث عن أعضاء LELO وأرسل طلبات التواصل أو افتح محادثة مع أصدقائك.">
+    <section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">DISCOVER PEOPLE</span><h2>اعثر على أصدقائك</h2></div><Users/></div><div className="v2-toolbar"><label className="v2-search"><Search size={18}/><input value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")void search()}} placeholder="اسم المستخدم (3 أحرف أو أكثر)"/></label><button className="v2-primary" onClick={()=>void search()} disabled={busy}>{busy?"جارٍ البحث...":"بحث"}</button></div>{message&&<p className="v2-notice">{message}</p>}{results.map(person=><div className="v2-chat-row" key={person.id}><span className="v2-chat-avatar">{person.full_name?.slice(0,1)||"L"}</span><span className="v2-chat-copy"><b>{person.full_name}</b><small>@{person.username}</small></span><button className="v2-secondary" onClick={()=>void add(person)} disabled={busy}>إضافة / مراسلة</button></div>)}{!results.length&&<div className="v2-empty"><Users size={27}/><b>ابحث عن شخص بالاسم المستخدم</b><span>لن نعرض الحسابات الخاصة في نتائج البحث العامة.</span></div>}</section>
   </LeloShell>;
 }
 
