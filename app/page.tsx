@@ -1,0 +1,389 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  ArrowLeft, ArrowRight, Bell, Camera, Check, CheckCheck, ChevronLeft, CircleUserRound,
+  Clock3, Compass, FilePlus2, ImagePlus, LockKeyhole, LogOut, Menu, MessageCircle,
+  Mic, MoreHorizontal, Paperclip, Phone, Plus, Search, Send, Settings, ShieldCheck,
+  Sparkles, Users, Video, X, Wifi, WifiOff, UserPlus, Eye, EyeOff, Palette, Moon,
+  Sun, Smartphone, Archive, Pin, CircleHelp, MessageSquareText, RadioTower
+} from "lucide-react";
+import { getSupabase } from "@/lib/supabase";
+import { readLocalMessages, saveLocalMessage, type LocalMessage, readSettings, saveSettings } from "@/lib/offline";
+
+type Screen = "welcome" | "signup" | "login" | "recover" | "app";
+type Tab = "chats" | "status" | "calls" | "contacts" | "ai" | "settings";
+type Profile = { id: string; full_name?: string; username?: string; avatar_path?: string | null; phone?: string };
+type ChatPreview = { id: string; title: string; last: string; time: string; unread: number; avatar?: string | null; type: string };
+type LocalPrefs = { wallpaper: string; theme: "dark" | "light"; notifications: boolean };
+
+const wallpapers = [
+  { id: "midnight", label: "منتصف الليل", style: "linear-gradient(145deg,#101c31,#09101d 65%,#172b45)" },
+  { id: "violet", label: "بنفسجي", style: "linear-gradient(145deg,#35245b,#14152c 70%,#101b35)" },
+  { id: "ocean", label: "المحيط", style: "linear-gradient(145deg,#0d3b4b,#102333 70%,#172b45)" },
+  { id: "rose", label: "وردي داكن", style: "linear-gradient(145deg,#512d46,#1c1729 70%,#17243b)" },
+  { id: "aurora", label: "الشفق", style: "linear-gradient(145deg,#143e42,#22214a 55%,#251a3b)" },
+];
+
+const emptyPrefs: LocalPrefs = { wallpaper: "midnight", theme: "dark", notifications: true };
+
+export default function HomePage() {
+  const [screen, setScreen] = useState<Screen>("welcome");
+  const [tab, setTab] = useState<Tab>("chats");
+  const [step, setStep] = useState(0);
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [online, setOnline] = useState(true);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [chats, setChats] = useState<ChatPreview[]>([]);
+  const [localMessages, setLocalMessages] = useState<LocalMessage[]>([]);
+  const [activeChat, setActiveChat] = useState<ChatPreview | null>(null);
+  const [messageText, setMessageText] = useState("");
+  const [searchText, setSearchText] = useState("");
+  const [signup, setSignup] = useState({ fullName: "", username: "", phone: "", password: "", confirm: "", recovery: "" });
+  const [login, setLogin] = useState({ phone: "", password: "" });
+  const [recovery, setRecovery] = useState({ phone: "", code: "", password: "", confirm: "" });
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiAnswer, setAiAnswer] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [prefs, setPrefs] = useState<LocalPrefs>(emptyPrefs);
+  const [showWallpaper, setShowWallpaper] = useState(false);
+  const [contactQuery, setContactQuery] = useState("");
+  const [contactResults, setContactResults] = useState<Profile[]>([]);
+  const [contactBusy, setContactBusy] = useState(false);
+
+  const supabase = useMemo(() => getSupabase(), []);
+  const currentWallpaper = wallpapers.find((item) => item.id === prefs.wallpaper) || wallpapers[0];
+
+  useEffect(() => {
+    setOnline(navigator.onLine);
+    const onlineHandler = () => setOnline(true);
+    const offlineHandler = () => setOnline(false);
+    window.addEventListener("online", onlineHandler);
+    window.addEventListener("offline", offlineHandler);
+    setPrefs(readSettings(emptyPrefs));
+    setLocalMessages(readLocalMessages());
+    const timer = window.setTimeout(() => {
+      const stored = localStorage.getItem("lelo.profile");
+      if (stored) {
+        try { setProfile(JSON.parse(stored)); setScreen("app"); }
+        catch { setScreen("login"); }
+      } else setScreen("welcome");
+    }, 3900);
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("online", onlineHandler);
+      window.removeEventListener("offline", offlineHandler);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (profile && supabase && online) void loadChats();
+  }, [profile?.id, online]);
+
+  async function loadChats() {
+    if (!supabase || !profile) return;
+    const { data: memberships } = await supabase.from("conversation_members")
+      .select("conversation_id,last_read_at,archived_at,pinned_at")
+      .eq("user_id", profile.id).is("archived_at", null);
+    const ids = (memberships || []).map((item) => item.conversation_id);
+    if (!ids.length) { setChats([]); return; }
+    const { data: conversations } = await supabase.from("conversations")
+      .select("id,title,conversation_type,avatar_path,updated_at")
+      .in("id", ids).order("updated_at", { ascending: false });
+    const previews: ChatPreview[] = [];
+    for (const conversation of conversations || []) {
+      const { data: last } = await supabase.from("messages").select("body,created_at")
+        .eq("conversation_id", conversation.id).is("deleted_at", null)
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      previews.push({
+        id: conversation.id, title: conversation.title || "محادثة",
+        last: last?.body || "ابدأ المحادثة الآن",
+        time: last?.created_at ? new Date(last.created_at).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }) : "",
+        unread: 0, avatar: conversation.avatar_path, type: conversation.conversation_type,
+      });
+    }
+    setChats(previews);
+  }
+
+  async function finishAuth(action: "signup" | "signin") {
+    setError(""); setNotice("");
+    if (!supabase) { setError("إعداد الاتصال بقاعدة البيانات غير مكتمل."); return; }
+    if (action === "signup") {
+      if (!signup.fullName.trim() || !signup.username.trim() || !signup.phone.trim() || !signup.password) {
+        setError("أكمل البيانات المطلوبة للمتابعة."); return;
+      }
+      if (!/^[a-zA-Z0-9_]{3,24}$/.test(signup.username)) { setError("اسم المستخدم من 3 إلى 24 حرفًا إنجليزيًا أو رقمًا أو _."); return; }
+      if (signup.password.length < 8) { setError("كلمة المرور يجب أن تكون 8 أحرف على الأقل."); return; }
+      if (signup.password !== signup.confirm) { setError("كلمتا المرور غير متطابقتين."); return; }
+      if (signup.recovery.trim().length < 6) { setError("اختر رمز استرداد سريًا من 6 أحرف على الأقل."); return; }
+    } else {
+      if (!login.phone.trim() || !login.password) { setError("اكتب رقم الهاتف وكلمة المرور."); return; }
+    }
+    setLoading(true);
+    try {
+      const body = action === "signup"
+        ? { action, username: signup.username, phone: signup.phone, password: signup.password, full_name: signup.fullName }
+        : { action, identifier: login.phone, phone: login.phone, password: login.password };
+      const { data, error: invokeError } = await supabase.functions.invoke("hanoon-username-auth", { body });
+      if (invokeError || data?.error || !data?.session) {
+        setError(data?.error || invokeError?.message || "تعذر إتمام العملية. راجع البيانات وحاول مرة أخرى.");
+        return;
+      }
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      });
+      if (sessionError) { setError("تم التحقق من الحساب لكن تعذر فتح الجلسة. حاول مرة أخرى."); return; }
+      const userId = data.user?.id || data.session.user?.id;
+      const account: Profile = {
+        id: userId, full_name: action === "signup" ? signup.fullName : (data.user?.username || login.phone),
+        username: action === "signup" ? signup.username : data.user?.username,
+        phone: action === "signup" ? signup.phone : login.phone,
+      };
+      if (action === "signup") {
+        await supabase.from("profiles").update({ full_name: signup.fullName, nickname: signup.fullName, username: signup.username }).eq("id", userId);
+      } else {
+        const { data: p } = await supabase.from("profiles").select("id,full_name,username,avatar_path").eq("id", userId).maybeSingle();
+        if (p) Object.assign(account, p);
+      }
+      localStorage.setItem("lelo.profile", JSON.stringify(account));
+      setProfile(account); setScreen("app"); setTab("chats");
+      setNotice(action === "signup" ? "تم إنشاء حسابك بنجاح." : "مرحبًا بعودتك.");
+      if (action === "signup") setSignup({ fullName: "", username: "", phone: "", password: "", confirm: "", recovery: "" });
+    } catch {
+      setError("تعذر الاتصال بالخادم. يمكنك فتح التطبيق واستخدام البيانات المحفوظة دون اتصال.");
+    } finally { setLoading(false); }
+  }
+
+  async function sendMessage() {
+    const text = messageText.trim();
+    if (!text || !profile) return;
+    const targetId = activeChat?.id || "local-notes";
+    const local: LocalMessage = {
+      id: crypto.randomUUID(), conversationId: targetId, senderId: profile.id,
+      body: text, createdAt: new Date().toISOString(), status: "queued",
+    };
+    saveLocalMessage(local);
+    setLocalMessages((items) => [...items, local]);
+    setMessageText("");
+    if (activeChat && supabase && online) {
+      const { error: sendError } = await supabase.from("messages").insert({
+        conversation_id: activeChat.id, sender_id: profile.id, body: text, message_type: "text",
+      });
+      if (!sendError) {
+        setLocalMessages((items) => items.map((item) => item.id === local.id ? { ...item, status: "sent" } : item));
+        await loadChats();
+      }
+    }
+  }
+
+  async function searchContacts() {
+    if (!supabase || !online || contactQuery.trim().length < 3) {
+      setError("ابحث باسم مستخدم مكوّن من 3 أحرف على الأقل مع الاتصال بالإنترنت."); return;
+    }
+    setContactBusy(true); setError("");
+    const { data, error: searchError } = await supabase.from("member_directory")
+      .select("id,username,full_name,avatar_path").ilike("username", `%${contactQuery.trim()}%`).limit(15);
+    if (searchError) setError("تعذر البحث في دليل الأعضاء. تحقق من صلاحيات قاعدة البيانات.");
+    else setContactResults((data || []).filter((item) => item.id !== profile?.id));
+    setContactBusy(false);
+  }
+
+  async function addContact(person: Profile) {
+    if (!supabase || !profile) return;
+    const { error: addError } = await supabase.from("lames_contacts").upsert({
+      owner_id: profile.id, contact_user_id: person.id,
+      display_name: person.full_name || person.username || "جهة اتصال",
+    });
+    if (addError) { setError("لم نتمكن من إضافة جهة الاتصال. قد تحتاج إلى إرسال طلب صداقة أولًا."); return; }
+    setNotice("تمت إضافة جهة الاتصال.");
+    setContactResults((items) => items.filter((item) => item.id !== person.id));
+  }
+
+  async function askLeloAI() {
+    const prompt = aiPrompt.trim();
+    if (!prompt) return;
+    setAiBusy(true); setAiAnswer(""); setError("");
+    try {
+      const response = await fetch("/api/ai", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt }),
+      });
+      const result = await response.json();
+      if (!response.ok) setAiAnswer(result.error || "خدمة LELO AI غير متاحة حاليًا.");
+      else setAiAnswer(result.answer);
+    } catch { setAiAnswer("لا يوجد اتصال بخدمة LELO AI حاليًا. يمكنك العودة للمحادثة عند توفر الإنترنت."); }
+    finally { setAiBusy(false); }
+  }
+
+  function updatePrefs(next: LocalPrefs) {
+    setPrefs(next); saveSettings(next);
+  }
+
+  function signOut() {
+    void supabase?.auth.signOut();
+    localStorage.removeItem("lelo.profile");
+    setProfile(null); setScreen("welcome"); setTab("chats"); setActiveChat(null);
+  }
+
+  const filteredChats = chats.filter((chat) => chat.title.toLowerCase().includes(searchText.toLowerCase()));
+  const messagesForActive = localMessages.filter((message) => message.conversationId === (activeChat?.id || "local-notes"));
+
+  if (screen !== "app") {
+    return (
+      <main className="auth-stage">
+        <div className="auth-orb orb-one" /><div className="auth-orb orb-two" />
+        <div className="auth-art" aria-hidden="true">
+          <div className="orbit orbit-a" /><div className="orbit orbit-b" />
+          <div className="art-core"><MessageCircle size={42} strokeWidth={1.4} /><span>LELO</span></div>
+          <div className="float-chip chip-a"><Users size={17} /></div>
+          <div className="float-chip chip-b"><Video size={17} /></div>
+          <div className="float-chip chip-c"><MessageSquareText size={17} /></div>
+        </div>
+        <div className="auth-brand"><span className="brand-mark"><MessageCircle size={18} /></span><span>LELO <b>CHAT</b></span></div>
+        {screen === "welcome" && (
+          <section className="auth-panel welcome-panel">
+            <span className="eyebrow">مساحتك الآمنة للتواصل</span>
+            <h1>كل لحظة<br /><em>تستحق أن تُشارك.</em></h1>
+            <p>محادثاتك، أصدقاؤك، وحكاياتك اليومية… في تجربة واحدة مصممة لتكون أقرب إليك.</p>
+            <button className="primary-btn" onClick={() => { setScreen("signup"); setStep(0); setError(""); }}>إنشاء حساب جديد <ArrowLeft size={18} /></button>
+            <button className="secondary-btn" onClick={() => { setScreen("login"); setError(""); }}>لدي حساب بالفعل · تسجيل الدخول</button>
+            <div className="auth-foot"><ShieldCheck size={14} /> خصوصيتك وبياناتك تظل تحت سيطرتك</div>
+          </section>
+        )}
+        {screen === "signup" && (
+          <section className="auth-panel form-panel">
+            <button className="back-link" onClick={() => { setScreen("welcome"); setError(""); }}><ArrowRight size={17} /> رجوع</button>
+            <div className="form-heading"><span className="step-tag">إنشاء حساب · {step + 1} من 3</span><h2>{["ابدأ بهويتك","بيانات الدخول","حماية حسابك"][step]}</h2><p>{["عرّفنا بنفسك حتى يجدك أصدقاؤك بسهولة.","اختر بيانات دخول بسيطة وآمنة.","أنشئ رمزًا سريًا لاستخدامه عند استعادة الحساب."][step]}</p></div>
+            <div className="step-track"><i style={{ width: `${(step + 1) * 33.333}%` }} /></div>
+            {step === 0 && <div className="field-stack">
+              <label>الاسم الكامل<input value={signup.fullName} onChange={(e) => setSignup({ ...signup, fullName: e.target.value })} placeholder="اكتب اسمك" autoComplete="name" /></label>
+              <label>اسم المستخدم<input value={signup.username} onChange={(e) => setSignup({ ...signup, username: e.target.value })} placeholder="مثال: lelo_user" dir="ltr" autoComplete="username" /></label>
+              <label>رقم الهاتف<input value={signup.phone} onChange={(e) => setSignup({ ...signup, phone: e.target.value })} placeholder="01012345678" dir="ltr" inputMode="tel" autoComplete="tel" /></label>
+            </div>}
+            {step === 1 && <div className="field-stack">
+              <label>كلمة المرور<div className="password-field"><input type={showPassword ? "text" : "password"} value={signup.password} onChange={(e) => setSignup({ ...signup, password: e.target.value })} placeholder="8 أحرف على الأقل" dir="ltr" autoComplete="new-password" /><button type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>
+              <label>تأكيد كلمة المرور<input type="password" value={signup.confirm} onChange={(e) => setSignup({ ...signup, confirm: e.target.value })} placeholder="أعد كتابة كلمة المرور" dir="ltr" autoComplete="new-password" /></label>
+            </div>}
+            {step === 2 && <div className="field-stack">
+              <label>رمز الاسترداد السري<input value={signup.recovery} onChange={(e) => setSignup({ ...signup, recovery: e.target.value })} placeholder="اختر رمزًا لا يعرفه غيرك" dir="ltr" autoComplete="off" /></label>
+              <div className="security-note"><LockKeyhole size={18} /><span>احتفظ بهذا الرمز في مكان آمن. ستحتاج إليه عند إعادة تعيين كلمة المرور. لا تشاركه مع أي شخص.</span></div>
+            </div>}
+            {error && <div className="form-error">{error}</div>}
+            <div className="form-actions">
+              {step > 0 && <button className="secondary-btn compact" onClick={() => { setStep(step - 1); setError(""); }}>السابق</button>}
+              {step < 2 ? <button className="primary-btn" onClick={() => {
+                setError("");
+                if (step === 0 && (!signup.fullName.trim() || !signup.username.trim() || !signup.phone.trim())) return setError("أكمل الاسم واسم المستخدم ورقم الهاتف.");
+                if (step === 1 && (signup.password.length < 8 || signup.password !== signup.confirm)) return setError("تأكد من كلمة المرور وتطابق التأكيد.");
+                setStep(step + 1);
+              }}>متابعة <ArrowLeft size={18} /></button> : <button className="primary-btn" disabled={loading} onClick={() => void finishAuth("signup")}>{loading ? "جارٍ إنشاء الحساب..." : "إنشاء حساب LELO"} <Check size={18} /></button>}
+            </div>
+            <div className="auth-foot">بإنشاء حسابك، أنت توافق على شروط الاستخدام وسياسة الخصوصية.</div>
+          </section>
+        )}
+        {screen === "login" && (
+          <section className="auth-panel form-panel">
+            <button className="back-link" onClick={() => { setScreen("welcome"); setError(""); }}><ArrowRight size={17} /> رجوع</button>
+            <div className="form-heading"><span className="step-tag">مرحبًا بعودتك</span><h2>تسجيل الدخول</h2><p>استخدم رقم هاتفك وكلمة المرور للدخول إلى حسابك.</p></div>
+            <div className="field-stack">
+              <label>رقم الهاتف<input value={login.phone} onChange={(e) => setLogin({ ...login, phone: e.target.value })} placeholder="01012345678" dir="ltr" inputMode="tel" autoComplete="tel" /></label>
+              <label>كلمة المرور<div className="password-field"><input type={showPassword ? "text" : "password"} value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} placeholder="كلمة المرور" dir="ltr" autoComplete="current-password" /><button type="button" onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff size={17} /> : <Eye size={17} />}</button></div></label>
+            </div>
+            <button className="forgot-link" onClick={() => { setScreen("recover"); setError(""); }}>نسيت كلمة المرور؟</button>
+            {error && <div className="form-error">{error}</div>}
+            <button className="primary-btn full" disabled={loading} onClick={() => void finishAuth("signin")}>{loading ? "جارٍ تسجيل الدخول..." : "دخول إلى LELO"} <ArrowLeft size={18} /></button>
+            <div className="switch-auth">ليس لديك حساب؟ <button onClick={() => { setScreen("signup"); setStep(0); setError(""); }}>أنشئ حسابًا جديدًا</button></div>
+          </section>
+        )}
+        {screen === "recover" && (
+          <section className="auth-panel form-panel">
+            <button className="back-link" onClick={() => { setScreen("login"); setError(""); }}><ArrowRight size={17} /> رجوع لتسجيل الدخول</button>
+            <div className="form-heading"><span className="step-tag">استعادة الحساب</span><h2>استعد كلمة مرورك</h2><p>أدخل رقم الهاتف ورمز الاسترداد السري الذي أنشأته عند التسجيل.</p></div>
+            <div className="field-stack">
+              <label>رقم الهاتف<input value={recovery.phone} onChange={(e) => setRecovery({ ...recovery, phone: e.target.value })} placeholder="01012345678" dir="ltr" /></label>
+              <label>رمز الاسترداد<input value={recovery.code} onChange={(e) => setRecovery({ ...recovery, code: e.target.value })} placeholder="رمز الاسترداد" dir="ltr" /></label>
+              <label>كلمة المرور الجديدة<input type="password" value={recovery.password} onChange={(e) => setRecovery({ ...recovery, password: e.target.value })} placeholder="8 أحرف على الأقل" dir="ltr" /></label>
+              <label>تأكيد كلمة المرور<input type="password" value={recovery.confirm} onChange={(e) => setRecovery({ ...recovery, confirm: e.target.value })} placeholder="أعد كتابة كلمة المرور" dir="ltr" /></label>
+            </div>
+            <div className="security-note"><ShieldCheck size={18} /><span>لن نرسل رمز تحقق إلى الهاتف. الاسترداد يتم بالرمز السري المحفوظ بصورة آمنة على الخادم.</span></div>
+            {error && <div className="form-error">{error}</div>}
+            <button className="primary-btn full" onClick={() => setError("خدمة استرداد الحساب الآمنة لم تُفعّل على الخادم بعد. لن نغيّر كلمة المرور قبل تجهيزها واختبارها.")}>إعادة تعيين كلمة المرور <ArrowLeft size={18} /></button>
+          </section>
+        )}
+        <div className="auth-bottom"><span>LELO CHAT</span><span>تواصل بطريقتك</span></div>
+      </main>
+    );
+  }
+
+  return (
+    <main className={`app-shell ${prefs.theme === "light" ? "light-theme" : ""}`} style={{ "--wallpaper": currentWallpaper.style } as React.CSSProperties}>
+      <header className="topbar">
+        <div className="top-brand"><span className="brand-mark"><MessageCircle size={18} /></span><span>LELO <b>CHAT</b></span></div>
+        <div className="top-actions">
+          <span className={`connection-pill ${online ? "is-online" : "is-offline"}`}>{online ? <Wifi size={13} /> : <WifiOff size={13} />}{online ? "متصل" : "أوفلاين"}</span>
+          <button className="icon-btn" aria-label="الإشعارات" onClick={() => setNotice("لا توجد إشعارات جديدة.")}><Bell size={19} /><i className="notify-dot" /></button>
+          <button className="avatar-btn" onClick={() => setTab("settings")}>{profile?.full_name?.slice(0, 1) || "L"}</button>
+        </div>
+      </header>
+      <div className="app-body">
+        <aside className="side-nav">
+          <div className="nav-user"><div className="user-avatar">{profile?.full_name?.slice(0, 1) || "L"}</div><div><strong>{profile?.full_name || "مستخدم LELO"}</strong><small>@{profile?.username || "lelo_member"}</small></div></div>
+          <nav>
+            {([
+              ["chats", MessageCircle, "المحادثات"], ["status", RadioTower, "الحالة"], ["calls", Phone, "المكالمات"],
+              ["contacts", Users, "جهات الاتصال"], ["ai", Sparkles, "LELO AI"], ["settings", Settings, "الإعدادات"],
+            ] as const).map(([key, Icon, label]) => <button key={key} className={tab === key ? "active" : ""} onClick={() => { setTab(key); setActiveChat(null); }}><Icon size={19} /><span>{label}</span>{key === "chats" && localMessages.filter((m) => m.status === "queued").length > 0 && <i className="nav-count">{localMessages.filter((m) => m.status === "queued").length}</i>}</button>)}
+          </nav>
+          <div className="side-bottom"><div className="secure-label"><ShieldCheck size={15} /> اتصال آمن</div><button onClick={signOut}><LogOut size={17} /> تسجيل الخروج</button></div>
+        </aside>
+        <section className="workspace">
+          {notice && <div className="toast"><Check size={16} />{notice}<button onClick={() => setNotice("")}><X size={15} /></button></div>}
+          {error && <div className="toast error-toast">{error}<button onClick={() => setError("")}><X size={15} /></button></div>}
+          {tab === "chats" && (
+            <div className="chat-layout">
+              <section className={`chat-list-pane ${activeChat ? "hide-mobile" : ""}`}>
+                <div className="section-head"><div><span className="eyebrow">مساحتك اليومية</span><h1>المحادثات</h1></div><button className="round-add" onClick={() => setTab("contacts")}><Plus size={19} /></button></div>
+                <div className="search-box"><Search size={17} /><input value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="ابحث في المحادثات..." /><kbd>⌘ K</kbd></div>
+                <div className="filter-row"><button className="selected">الكل</button><button>غير مقروءة</button><button>المفضلة</button></div>
+                <div className="chat-list">
+                  {filteredChats.length === 0 ? <div className="empty-state"><div className="empty-icon"><MessageCircle size={25} /></div><h3>ابدأ أول محادثة</h3><p>ابحث عن أصدقائك من جهات الاتصال وأرسل لهم رسالة.</p><button className="outline-btn" onClick={() => setTab("contacts")}><UserPlus size={16} /> إضافة جهة اتصال</button></div> :
+                    filteredChats.map((chat) => <button className={`chat-row ${activeChat?.id === chat.id ? "chosen" : ""}`} key={chat.id} onClick={() => setActiveChat(chat)}>
+                      <div className="chat-avatar">{chat.title.slice(0, 1)}</div><div className="chat-row-content"><div className="chat-row-top"><strong>{chat.title}</strong><time>{chat.time}</time></div><div className="chat-row-bottom"><span>{chat.last}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</div></div>
+                    </button>)}
+                </div>
+                <div className="local-hint"><ShieldCheck size={14} /> رسائلك المحلية محفوظة على هذا الجهاز</div>
+              </section>
+              <section className={`conversation-pane ${activeChat ? "show-mobile" : ""}`} style={{ backgroundImage: currentWallpaper.style }}>
+                {activeChat ? <>
+                  <div className="conversation-head"><button className="mobile-back" onClick={() => setActiveChat(null)}><ArrowRight size={19} /></button><div className="chat-avatar small">{activeChat.title.slice(0, 1)}</div><div className="conversation-person"><strong>{activeChat.title}</strong><small>{online ? "متاح على LELO" : "غير متصل · ستُحفظ الرسائل للإرسال لاحقًا"}</small></div><button className="icon-btn"><Phone size={18} /></button><button className="icon-btn"><Video size={19} /></button><button className="icon-btn"><MoreHorizontal size={20} /></button></div>
+                  <div className="message-stream">
+                    {messagesForActive.length === 0 && <div className="day-divider"><span>ابدأ المحادثة</span></div>}
+                    {messagesForActive.map((message) => <div className="message-line own" key={message.id}><div className="message-bubble">{message.body}<div className="message-meta">{new Date(message.createdAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}{message.status === "sent" ? <CheckCheck size={13} /> : <Clock3 size={12} />}</div></div></div>)}
+                  </div>
+                  <div className="composer"><button className="icon-btn"><Plus size={20} /></button><button className="icon-btn"><Paperclip size={18} /></button><input value={messageText} onChange={(e) => setMessageText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void sendMessage(); }} placeholder="اكتب رسالتك..." /><button className="send-btn" onClick={() => void sendMessage()} disabled={!messageText.trim()}><Send size={18} /></button></div>
+                </> : <div className="conversation-empty"><div className="large-brand"><MessageCircle size={42} /></div><h2>مرحبًا بك في LELO CHAT</h2><p>اختر محادثة من القائمة أو ابدأ تواصلًا جديدًا مع أصدقائك.</p><div className="encryption-caption"><LockKeyhole size={14} /> مساحة تواصل خاصة بك</div></div>}
+              </section>
+            </div>
+          )}
+          {tab === "status" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">لحظاتك اليومية</span><h1>الحالة</h1></div><button className="primary-btn small-btn"><Camera size={17} /> إضافة حالة</button></div><div className="status-hero"><div className="status-ring"><div className="user-avatar">{profile?.full_name?.slice(0,1) || "L"}</div></div><div><strong>حالتي</strong><p>شارك صورة أو فيديو أو نصًا مع جهات اتصالك.</p></div><button className="outline-btn">إضافة تحديث</button></div><div className="feature-grid"><div className="feature-card"><ImagePlus size={23}/><strong>صورة أو فيديو</strong><span>شارك لحظة من يومك</span></div><div className="feature-card"><Palette size={23}/><strong>حالة نصية</strong><span>اكتب ما يدور في بالك</span></div></div><div className="section-subtitle">الحالات الحديثة</div><div className="empty-state compact-empty"><RadioTower size={25}/><p>لا توجد حالات جديدة الآن.</p></div></div>}
+          {tab === "calls" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">ابقَ قريبًا</span><h1>المكالمات</h1></div><button className="round-add"><Phone size={18}/></button></div><div className="call-banner"><div><span className="eyebrow">تواصل مباشر</span><h2>صوت وصورة،<br/>بكل بساطة.</h2><p>سجل مكالماتك وابدأ اتصالًا مع جهات اتصالك.</p></div><div className="call-art"><Phone size={36}/><Video size={25}/></div></div><div className="section-subtitle">الأخيرة</div><div className="empty-state compact-empty"><Phone size={25}/><p>لا توجد مكالمات حتى الآن.</p></div><p className="muted-note">المكالمات المباشرة تحتاج تفعيل خدمة الاتصال على الخادم واختبارها.</p></div>}
+          {tab === "contacts" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">دائرة معارفك</span><h1>جهات الاتصال</h1></div><button className="round-add"><UserPlus size={18}/></button></div><div className="search-box contact-search"><Search size={17}/><input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void searchContacts(); }} placeholder="ابحث باسم المستخدم..." /><button onClick={() => void searchContacts()} disabled={contactBusy}>{contactBusy ? "..." : "بحث"}</button></div><div className="privacy-banner"><ShieldCheck size={18}/><span>تزامن جهات الهاتف لا يتم إلا بعد إذنك. يمكنك الآن البحث باسم المستخدم، وسنضيف مزامنة جهات الهاتف بعد اختبار أذوناتها على جهازك.</span></div><div className="contact-results">{contactResults.map((person) => <div className="contact-row" key={person.id}><div className="chat-avatar">{(person.full_name || person.username || "L").slice(0,1)}</div><div><strong>{person.full_name || person.username}</strong><small>@{person.username}</small></div><button className="outline-btn" onClick={() => void addContact(person)}><UserPlus size={15}/> إضافة</button></div>)}</div>{contactResults.length === 0 && <div className="empty-state compact-empty"><Users size={25}/><p>ابحث عن أصدقائك على LELO لإضافتهم.</p></div>}</div>}
+          {tab === "ai" && <div className="content-page ai-page"><div className="ai-heading"><div className="ai-orb"><Sparkles size={27}/></div><span className="eyebrow">مساعدك الذكي</span><h1>LELO AI</h1><p>اسأل، خطط، اكتب، وتعلّم. مساعدك داخل LELO CHAT.</p></div><div className="ai-suggestions"><button onClick={() => setAiPrompt("ساعدني أكتب رسالة لطيفة لصديق.")}>كتابة رسالة</button><button onClick={() => setAiPrompt("لخّص لي هذا الموضوع بطريقة بسيطة.")}>تلخيص موضوع</button><button onClick={() => setAiPrompt("اقترح أفكارًا لتنظيم يومي.")}>تنظيم يومي</button></div><div className="ai-response">{aiAnswer ? <p>{aiAnswer}</p> : <div><Sparkles size={23}/><strong>كيف أقدر أساعدك اليوم؟</strong><span>اكتب سؤالك في الأسفل لبدء محادثة جديدة.</span></div>}</div><div className="ai-composer"><input value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void askLeloAI(); }} placeholder="اسأل LELO AI..." /><button className="send-btn" onClick={() => void askLeloAI()} disabled={aiBusy || !aiPrompt.trim()}>{aiBusy ? <span className="spinner"/> : <Send size={18}/>}</button></div><p className="muted-note">يتطلب الرد الذكي اتصال الإنترنت وإعداد مفاتيح الخدمة على الخادم. لا يتم عرض مفاتيح الربط داخل التطبيق.</p></div>}
+          {tab === "settings" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">تحكم في تجربتك</span><h1>الإعدادات</h1></div><Settings size={23}/></div><div className="settings-profile"><div className="user-avatar large">{profile?.full_name?.slice(0,1) || "L"}</div><div><strong>{profile?.full_name}</strong><small>@{profile?.username}</small><small>{profile?.phone}</small></div></div><div className="settings-group"><h3>المظهر والتخصيص</h3><button className="settings-row" onClick={() => setShowWallpaper(!showWallpaper)}><Palette size={19}/><span>خلفية المحادثات</span><ChevronLeft size={17}/></button>{showWallpaper && <div className="wallpaper-grid">{wallpapers.map((wall) => <button key={wall.id} className={prefs.wallpaper === wall.id ? "wallpaper-choice active" : "wallpaper-choice"} style={{ background: wall.style }} onClick={() => updatePrefs({ ...prefs, wallpaper: wall.id })}><span>{wall.label}</span>{prefs.wallpaper === wall.id && <Check size={16}/>}</button>)}</div>}<button className="settings-row" onClick={() => updatePrefs({ ...prefs, theme: prefs.theme === "dark" ? "light" : "dark" })}>{prefs.theme === "dark" ? <Moon size={19}/> : <Sun size={19}/>}<span>المظهر {prefs.theme === "dark" ? "الداكن" : "الفاتح"}</span><ChevronLeft size={17}/></button><button className="settings-row" onClick={() => updatePrefs({ ...prefs, notifications: !prefs.notifications })}><Bell size={19}/><span>الإشعارات {prefs.notifications ? "مفعّلة" : "متوقفة محليًا"}</span><ChevronLeft size={17}/></button></div><div className="settings-group"><h3>الحساب والخصوصية</h3><button className="settings-row"><ShieldCheck size={19}/><span>الخصوصية والأمان</span><ChevronLeft size={17}/></button><button className="settings-row"><Smartphone size={19}/><span>الأجهزة المرتبطة</span><ChevronLeft size={17}/></button><button className="settings-row"><Archive size={19}/><span>التخزين والبيانات</span><ChevronLeft size={17}/></button></div><button className="logout-btn" onClick={signOut}><LogOut size={18}/> تسجيل الخروج</button></div>}
+        </section>
+      </div>
+      <nav className="mobile-nav">
+        {([
+          ["chats", MessageCircle, "الدردشات"], ["status", RadioTower, "الحالة"], ["calls", Phone, "المكالمات"],
+          ["contacts", Users, "الأصدقاء"], ["ai", Sparkles, "LELO AI"],
+        ] as const).map(([key, Icon, label]) => <button key={key} className={tab === key ? "active" : ""} onClick={() => { setTab(key); setActiveChat(null); }}><Icon size={19}/><span>{label}</span></button>)}
+      </nav>
+      <div className="app-footer"><span>LELO CHAT</span><span>{online ? "متصل بالخدمات" : "وضع عدم الاتصال · البيانات المحلية متاحة"}</span></div>
+    </main>
+  );
+}
