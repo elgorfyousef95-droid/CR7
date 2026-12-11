@@ -9,7 +9,7 @@ import {
   Sun, Smartphone, Archive, Pin, CircleHelp, MessageSquareText, RadioTower
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
-import { readLocalMessages, saveLocalMessage, type LocalMessage, readSettings, saveSettings, readCachedChats, saveCachedChats } from "@/lib/offline";
+import { readLocalMessages, saveLocalMessage, type LocalMessage, readSettings, saveSettings, readCachedChats, saveCachedChats, updateLocalMessage } from "@/lib/offline";
 
 type Screen = "welcome" | "signup" | "login" | "recover" | "app";
 type Tab = "chats" | "status" | "calls" | "contacts" | "ai" | "settings";
@@ -270,7 +270,7 @@ export default function HomePage() {
     } finally { setLoading(false); }
   }
 
-  async function sendMessage() {
+  async function syncQueuedMessages(conversationId: string) {\n    if (!supabase || !profile || !online) return;\n    const queued = readLocalMessages().filter((item) => item.conversationId === conversationId && item.senderId === profile.id && item.status === "queued");\n    for (const item of queued) {\n      const { error: syncError } = await supabase.from("messages").insert({\n        conversation_id: conversationId, sender_id: profile.id, body: item.body, message_type: "text", client_message_id: item.id,\n      });\n      if (!syncError || syncError.code === "23505") {\n        updateLocalMessage(item.id, { status: "sent" });\n        setLocalMessages((current) => current.map((row) => row.id === item.id ? { ...row, status: "sent" } : row));\n      } else {\n        setNotice("رسالتك محفوظة على الجهاز، وسنحاول إرسالها عند استقرار الاتصال.");\n      }\n    }\n  }\n\n  async function sendMessage() {
     const text = messageText.trim();
     if (!text || !profile) return;
     const targetId = activeChat?.id || "local-notes";
@@ -283,7 +283,7 @@ export default function HomePage() {
     setMessageText("");
     if (activeChat && supabase && online) {
       const { error: sendError } = await supabase.from("messages").insert({
-        conversation_id: activeChat.id, sender_id: profile.id, body: text, message_type: "text",
+        conversation_id: activeChat.id, sender_id: profile.id, body: text, message_type: "text", client_message_id: local.id,
       });
       if (!sendError) {
         setLocalMessages((items) => items.map((item) => item.id === local.id ? { ...item, status: "sent" } : item));
