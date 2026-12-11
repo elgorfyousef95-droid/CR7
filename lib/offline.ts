@@ -8,6 +8,7 @@ export type LocalMessage = {
   attachmentPath?: string;
   attachmentUrl?: string;
   messageType?: "text" | "image" | "video" | "audio" | "file";
+  read?: boolean;
 };
 
 const MESSAGE_KEY = "lelo.local.messages.v1";
