@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";\nimport type { CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { CSSProperties } from "react";
 import {
   ArrowLeft, ArrowRight, Bell, Camera, Check, CheckCheck, ChevronLeft, CircleUserRound,
   Clock3, Compass, FilePlus2, ImagePlus, LockKeyhole, LogOut, Menu, MessageCircle,
@@ -15,7 +16,8 @@ type Screen = "welcome" | "signup" | "login" | "recover" | "app";
 type Tab = "chats" | "status" | "calls" | "contacts" | "ai" | "settings";
 type Profile = { id: string; full_name?: string; username?: string; avatar_path?: string | null; phone?: string };
 type ChatPreview = { id: string; title: string; last: string; time: string; unread: number; avatar?: string | null; type: string };
-type LocalPrefs = { wallpaper: string; theme: "dark" | "light"; notifications: boolean };\ntype AppNotification = { id: string; title: string; body: string; created_at: string; is_read: boolean; target_route?: string | null };
+type LocalPrefs = { wallpaper: string; theme: "dark" | "light"; notifications: boolean };
+type AppNotification = { id: string; title: string; body: string; created_at: string; is_read: boolean; target_route?: string | null };
 
 const wallpapers = [
   { id: "midnight", label: "منتصف الليل", style: "linear-gradient(145deg,#101c31,#09101d 65%,#172b45)" },
@@ -52,7 +54,10 @@ export default function HomePage() {
   const [showWallpaper, setShowWallpaper] = useState(false);
   const [contactQuery, setContactQuery] = useState("");
   const [contactResults, setContactResults] = useState<Profile[]>([]);
-  const [contactBusy, setContactBusy] = useState(false);\n  const [notifications, setNotifications] = useState<AppNotification[]>([]);\n  const [showNotifications, setShowNotifications] = useState(false);\n  const [pushState, setPushState] = useState("غير مفعّلة");
+  const [contactBusy, setContactBusy] = useState(false);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [pushState, setPushState] = useState("غير مفعّلة");
 
   const supabase = useMemo(() => getSupabase(), []);
   const currentWallpaper = wallpapers.find((item) => item.id === prefs.wallpaper) || wallpapers[0];
@@ -84,7 +89,48 @@ export default function HomePage() {
     if (profile && supabase && online) { void loadChats(); void loadNotifications(); }
   }, [profile?.id, online]);
 
-  async function loadNotifications() {\n    if (!supabase || !profile) return;\n    const { data } = await supabase.from("notifications").select("id,title,body,created_at,is_read,target_route").eq("user_id", profile.id).order("created_at", { ascending: false }).limit(30);\n    setNotifications((data || []) as AppNotification[]);\n  }\n\n  async function markNotificationRead(item: AppNotification) {\n    if (!supabase || !profile) return;\n    if (!item.is_read) {\n      await supabase.from("notifications").update({ is_read: true, read_at: new Date().toISOString() }).eq("id", item.id).eq("user_id", profile.id);\n      setNotifications((items) => items.map((row) => row.id === item.id ? { ...row, is_read: true } : row));\n    }\n    setShowNotifications(false);\n    const route = item.target_route || "";\n    if (route.includes("chat") || route.includes("conversation")) setTab("chats");\n    else if (route.includes("member") || route.includes("friend")) setTab("contacts");\n  }\n\n  async function enablePushNotifications() {\n    if (!supabase || !profile || !("serviceWorker" in navigator) || !("PushManager" in window)) { setPushState("غير مدعومة على هذا المتصفح"); return; }\n    if (!online) { setPushState("تحتاج اتصالًا بالإنترنت"); return; }\n    try {\n      const permission = await Notification.requestPermission();\n      if (permission !== "granted") { setPushState("لم يتم السماح بالإشعارات"); return; }\n      const session = await supabase.auth.getSession();\n      const token = session.data.session?.access_token;\n      const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;\n      const base = process.env.NEXT_PUBLIC_SUPABASE_URL;\n      if (!token || !key || !base) throw new Error("إعدادات الإشعارات غير مكتملة");\n      const configResponse = await fetch(base + "/functions/v1/lames-push", { headers: { apikey: key, Authorization: "Bearer " + token } });\n      const config = await configResponse.json();\n      if (!configResponse.ok || !config.publicKey) throw new Error("تعذر تجهيز الإشعارات");\n      const applicationServerKey = Uint8Array.from(atob(config.publicKey.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));\n      const registration = await navigator.serviceWorker.ready;\n      const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });\n      const response = await fetch(base + "/functions/v1/lames-push", { method: "POST", headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + token }, body: JSON.stringify({ action: "register", subscription: subscription.toJSON() }) });\n      if (!response.ok) throw new Error("تعذر تسجيل هذا الجهاز");\n      setPushState("مفعّلة على هذا الجهاز");\n    } catch (e) { setPushState(e instanceof Error ? e.message : "تعذر تفعيل الإشعارات"); }\n  }\n\n  async function loadChats() {
+  async function loadNotifications() {
+    if (!supabase || !profile) return;
+    const { data } = await supabase.from("notifications").select("id,title,body,created_at,is_read,target_route").eq("user_id", profile.id).order("created_at", { ascending: false }).limit(30);
+    setNotifications((data || []) as AppNotification[]);
+  }
+
+  async function markNotificationRead(item: AppNotification) {
+    if (!supabase || !profile) return;
+    if (!item.is_read) {
+      await supabase.from("notifications").update({ is_read: true, read_at: new Date().toISOString() }).eq("id", item.id).eq("user_id", profile.id);
+      setNotifications((items) => items.map((row) => row.id === item.id ? { ...row, is_read: true } : row));
+    }
+    setShowNotifications(false);
+    const route = item.target_route || "";
+    if (route.includes("chat") || route.includes("conversation")) setTab("chats");
+    else if (route.includes("member") || route.includes("friend")) setTab("contacts");
+  }
+
+  async function enablePushNotifications() {
+    if (!supabase || !profile || !("serviceWorker" in navigator) || !("PushManager" in window)) { setPushState("غير مدعومة على هذا المتصفح"); return; }
+    if (!online) { setPushState("تحتاج اتصالًا بالإنترنت"); return; }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") { setPushState("لم يتم السماح بالإشعارات"); return; }
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+      const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+      const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      if (!token || !key || !base) throw new Error("إعدادات الإشعارات غير مكتملة");
+      const configResponse = await fetch(base + "/functions/v1/lames-push", { headers: { apikey: key, Authorization: "Bearer " + token } });
+      const config = await configResponse.json();
+      if (!configResponse.ok || !config.publicKey) throw new Error("تعذر تجهيز الإشعارات");
+      const applicationServerKey = Uint8Array.from(atob(config.publicKey.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+      const registration = await navigator.serviceWorker.ready;
+      const subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+      const response = await fetch(base + "/functions/v1/lames-push", { method: "POST", headers: { "Content-Type": "application/json", apikey: key, Authorization: "Bearer " + token }, body: JSON.stringify({ action: "register", subscription: subscription.toJSON() }) });
+      if (!response.ok) throw new Error("تعذر تسجيل هذا الجهاز");
+      setPushState("مفعّلة على هذا الجهاز");
+    } catch (e) { setPushState(e instanceof Error ? e.message : "تعذر تفعيل الإشعارات"); }
+  }
+
+  async function loadChats() {
     if (!supabase || !profile) return;
     const { data: memberships } = await supabase.from("conversation_members")
       .select("conversation_id,last_read_at,archived_at,pinned_at")
@@ -204,7 +250,22 @@ export default function HomePage() {
     setContactResults((items) => items.filter((item) => item.id !== person.id));
   }
 
-  async function recoverPassword() {\n    setError(""); setNotice("");\n    if (!supabase || !recovery.phone.trim() || recovery.code.trim().length < 8 || recovery.password.length < 8 || recovery.password !== recovery.confirm) { setError("راجع رقم الهاتف ورمز الاسترداد وتأكد من تطابق كلمة المرور الجديدة."); return; }\n    setLoading(true);\n    try {\n      const { data, error: invokeError } = await supabase.functions.invoke("lelo-auth", { body: { action: "recover", phone: recovery.phone, recovery_code: recovery.code, new_password: recovery.password } });\n      if (invokeError || data?.error || !data?.ok) { setError(data?.error || invokeError?.message || "تعذر استعادة الحساب."); return; }\n      setNotice("تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.");\n      setLogin({ phone: recovery.phone, password: "" });\n      setRecovery({ phone: "", code: "", password: "", confirm: "" });\n      setScreen("login");\n    } catch { setError("تعذر الاتصال بخدمة استرداد الحساب."); }\n    finally { setLoading(false); }\n  }\n\n  async function askLeloAI() {
+  async function recoverPassword() {
+    setError(""); setNotice("");
+    if (!supabase || !recovery.phone.trim() || recovery.code.trim().length < 8 || recovery.password.length < 8 || recovery.password !== recovery.confirm) { setError("راجع رقم الهاتف ورمز الاسترداد وتأكد من تطابق كلمة المرور الجديدة."); return; }
+    setLoading(true);
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("lelo-auth", { body: { action: "recover", phone: recovery.phone, recovery_code: recovery.code, new_password: recovery.password } });
+      if (invokeError || data?.error || !data?.ok) { setError(data?.error || invokeError?.message || "تعذر استعادة الحساب."); return; }
+      setNotice("تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.");
+      setLogin({ phone: recovery.phone, password: "" });
+      setRecovery({ phone: "", code: "", password: "", confirm: "" });
+      setScreen("login");
+    } catch { setError("تعذر الاتصال بخدمة استرداد الحساب."); }
+    finally { setLoading(false); }
+  }
+
+  async function askLeloAI() {
     const prompt = aiPrompt.trim();
     if (!prompt) return;
     setAiBusy(true); setAiAnswer(""); setError("");
