@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   description: "LELO CHAT — رسائلك، لحظاتك، وأصدقاؤك في مكان واحد.",
   applicationName: "LELO CHAT",
   manifest: "/manifest.json",
+  icons: { icon: [{ url: "/icons/icon-192.svg", sizes: "192x192", type: "image/svg+xml" }, { url: "/icons/icon-512.svg", sizes: "512x512", type: "image/svg+xml" }], apple: "/icons/icon-192.svg" },
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "LELO" },
 };
 
