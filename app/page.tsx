@@ -295,7 +295,13 @@ export default function HomePage() {
   }, [tab, profile?.id, online]);
 
   useEffect(() => {
-    if (tab === "status" && profile && online) void loadStories();
+    if (tab !== "status" || !profile || !supabase || !online) return;
+    void loadStories();
+    const channel = supabase.channel("lelo-stories-" + profile.id)
+      .on("postgres_changes", { event: "*", schema: "public", table: "lames_stories" }, () => {
+        void loadStories();
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
   }, [tab, profile?.id, online]);
 
   async function finishAuth(action: "signup" | "signin") {
