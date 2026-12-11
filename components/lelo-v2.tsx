@@ -205,7 +205,7 @@ export function LeloContactsPage() {
       const {data,error}=await client.functions.invoke("lelo-directory",{body:{phones:entries.map(entry=>entry.phone)}});
       if(error||data?.error){setMessage(data?.error||"تعذرت مزامنة جهات الهاتف.");return;}
       const matches=(data?.matches||[]) as Array<{id:string;full_name?:string;username?:string}>;
-      for(const person of matches){const matched=entries.find(entry=>entry.phone.replace(/\D/g,"").endsWith((person as {phone?:string}).phone?.replace(/\\D/g,"").slice(-10)||""));await client.from("lames_contacts").upsert({owner_id:session.user.id,contact_user_id:person.id,display_name:matched?.name||person.full_name||person.username||"جهة اتصال"});}
+      for(const person of matches){const matched=entries.find(entry=>entry.phone.replace(/\D/g,"").endsWith((person as {phone?:string}).phone?.replace(/\D/g,"").slice(-10)||""));await client.from("lames_contacts").upsert({owner_id:session.user.id,contact_user_id:person.id,display_name:matched?.name||person.full_name||person.username||"جهة اتصال"});}
       setResults(matches as typeof results);setMessage(matches.length?"تمت مزامنة "+matches.length+" حسابًا من جهات هاتفك.":"لم نعثر على حسابات LELO ضمن الأرقام المختارة.");
     }catch{setMessage("تم إلغاء اختيار جهات الاتصال أو تعذرت المزامنة.");}finally{setSyncBusy(false);}
   }
