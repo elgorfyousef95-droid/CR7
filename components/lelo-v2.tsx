@@ -191,6 +191,23 @@ export function LeloContactsPage() {
     const {data,error}=await client.from("member_directory").select("id,full_name,username,avatar_path").eq("is_private",false).ilike("username","%"+query.trim()+"%").neq("id",session.user.id).limit(20);
     if(error)setMessage("تعذر البحث في دليل الأعضاء. تحقق من صلاحيات قاعدة البيانات.");else setResults(data||[]);setBusy(false);
   }
+  async function syncPhoneContacts(){
+    const client=getSupabase();if(!client){setMessage("قاعدة البيانات غير متاحة.");return;}
+    const {data:{session}}=await client.auth.getSession();if(!session){setMessage("سجّل الدخول أولًا.");return;}
+    const contactsApi=(navigator as unknown as {contacts?:{select:(properties:string[],options:{multiple:boolean})=>Promise<Array<{name?:string[];tel?:string[]}>>}}).contacts;
+    if(!contactsApi){setMessage("اختيار جهات الهاتف غير مدعوم في هذا المتصفح. استخدم البحث باسم المستخدم.");return;}
+    setSyncBusy(true);setMessage("");
+    try{
+      const selected=await contactsApi.select(["name","tel"],{multiple:true});
+      const entries=selected.flatMap(contact=>(contact.tel||[]).map(phone=>({phone,name:contact.name?.[0]||""})));
+      if(!entries.length){setMessage("لم يتم اختيار أرقام للمزامنة.");return;}
+      const {data,error}=await client.functions.invoke("lelo-directory",{body:{phones:entries.map(entry=>entry.phone)}});
+      if(error||data?.error){setMessage(data?.error||"تعذرت مزامنة جهات الهاتف.");return;}
+      const matches=(data?.matches||[]) as Array<{id:string;full_name?:string;username?:string}>;
+      for(const person of matches){const matched=entries.find(entry=>entry.phone.replace(/\\D/g,"").endsWith((person as {phone?:string}).phone?.replace(/\\D/g,"").slice(-10)||""));await client.from("lames_contacts").upsert({owner_id:session.user.id,contact_user_id:person.id,display_name:matched?.name||person.full_name||person.username||"جهة اتصال"});}
+      setResults(matches as typeof results);setMessage(matches.length?"تمت مزامنة "+matches.length+" حسابًا من جهات هاتفك.":"لم نعثر على حسابات LELO ضمن الأرقام المختارة.");
+    }catch{setMessage("تم إلغاء اختيار جهات الاتصال أو تعذرت المزامنة.");}finally{setSyncBusy(false);}
+  }
   async function add(person:{id:string;full_name:string;username:string}){
     const client=getSupabase();if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;
     setBusy(true);setMessage("");
@@ -219,7 +236,7 @@ export function LeloContactsPage() {
     setBusy(false);router.push("/chat/"+conversation.id);
   }
   return <LeloShell title="جهات الاتصال" subtitle="ابحث عن أعضاء LELO وأرسل طلبات التواصل أو افتح محادثة مع أصدقائك.">
-    <section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">DISCOVER PEOPLE</span><h2>اعثر على أصدقائك</h2></div><Users/></div><div className="v2-toolbar"><label className="v2-search"><Search size={18}/><input value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")void search()}} placeholder="اسم المستخدم (3 أحرف أو أكثر)"/></label><button className="v2-primary" onClick={()=>void search()} disabled={busy}>{busy?"جارٍ البحث...":"بحث"}</button></div>{message&&<p className="v2-notice">{message}</p>}{results.map(person=><div className="v2-chat-row" key={person.id}><span className="v2-chat-avatar">{person.full_name?.slice(0,1)||"L"}</span><span className="v2-chat-copy"><b>{person.full_name}</b><small>@{person.username}</small></span><button className="v2-secondary" onClick={()=>void add(person)} disabled={busy}>إضافة / مراسلة</button></div>)}{!results.length&&<div className="v2-empty"><Users size={27}/><b>ابحث عن شخص بالاسم المستخدم</b><span>لن نعرض الحسابات الخاصة في نتائج البحث العامة.</span></div>}</section>
+    <section className="v2-panel"><div className="v2-panel-head"><div><span className="v2-eyebrow">DISCOVER PEOPLE</span><h2>اعثر على أصدقائك</h2></div><Users/></div><div className="v2-toolbar"><button className="v2-secondary" onClick={()=>void syncPhoneContacts()} disabled={syncBusy}>{syncBusy?"جارٍ المزامنة...":"مزامنة جهات الهاتف"}</button><label className="v2-search"><Search size={18}/><input value={query} onChange={event=>setQuery(event.target.value)} onKeyDown={event=>{if(event.key==="Enter")void search()}} placeholder="اسم المستخدم (3 أحرف أو أكثر)"/></label><button className="v2-primary" onClick={()=>void search()} disabled={busy}>{busy?"جارٍ البحث...":"بحث"}</button></div>{message&&<p className="v2-notice">{message}</p>}{results.map(person=><div className="v2-chat-row" key={person.id}><span className="v2-chat-avatar">{person.full_name?.slice(0,1)||"L"}</span><span className="v2-chat-copy"><b>{person.full_name}</b><small>@{person.username}</small></span><button className="v2-secondary" onClick={()=>void add(person)} disabled={busy}>إضافة / مراسلة</button></div>)}{!results.length&&<div className="v2-empty"><Users size={27}/><b>ابحث عن شخص بالاسم المستخدم</b><span>لن نعرض الحسابات الخاصة في نتائج البحث العامة.</span></div>}</section>
   </LeloShell>;
 }
 
