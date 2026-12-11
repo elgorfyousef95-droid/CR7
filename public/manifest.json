@@ -1,0 +1,14 @@
+{
+  "id": "/",
+  "name": "CR7 Football Universe",
+  "short_name": "CR7",
+  "description": "عالم كرة القدم — كوّن فريقك ونافس واصنع تاريخك.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#07100f",
+  "theme_color": "#07100f",
+  "lang": "ar",
+  "dir": "rtl",
+  "categories": ["games", "sports"]
+}
