@@ -147,8 +147,18 @@ export default function HomePage() {
       const { data: last } = await supabase.from("messages").select("body,created_at")
         .eq("conversation_id", conversation.id).is("deleted_at", null)
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      let chatTitle = conversation.title || "محادثة";
+      if (!conversation.title) {
+        const { data: otherMember } = await supabase.from("conversation_members").select("user_id")
+          .eq("conversation_id", conversation.id).neq("user_id", profile.id).limit(1).maybeSingle();
+        if (otherMember?.user_id) {
+          const { data: otherProfile } = await supabase.from("profiles").select("full_name,username")
+            .eq("id", otherMember.user_id).maybeSingle();
+          chatTitle = otherProfile?.full_name || otherProfile?.username || chatTitle;
+        }
+      }
       previews.push({
-        id: conversation.id, title: conversation.title || "محادثة",
+        id: conversation.id, title: chatTitle,
         last: last?.body || "ابدأ المحادثة الآن",
         time: last?.created_at ? new Date(last.created_at).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }) : "",
         unread: 0, avatar: conversation.avatar_path, type: conversation.conversation_type,
@@ -181,9 +191,9 @@ export default function HomePage() {
     void refreshMessages();
     const channel = supabase.channel("lelo-messages-" + activeChat.id)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: "conversation_id=eq." + activeChat.id }, (event) => {
-        const row = event.new as { id: string; conversation_id: string; sender_id: string; body: string; created_at: string };
+        const row = event.new as { id: string; client_message_id?: string | null; conversation_id: string; sender_id: string; body: string; created_at: string };
         if (row.sender_id === profile.id) return;
-        setLocalMessages((current) => current.some((item) => item.id === row.id) ? current : [...current, {
+        setLocalMessages((current) => current.some((item) => item.id === row.id || item.id === row.client_message_id) ? current : [...current, {
           id: row.id, conversationId: row.conversation_id, senderId: row.sender_id,
           body: row.body, createdAt: row.created_at, status: "sent",
         }]);
