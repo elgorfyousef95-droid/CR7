@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./lelo-v2.css";
 
 export const metadata: Metadata = {
   title: "LELO CHAT — تواصل بلا حدود",
