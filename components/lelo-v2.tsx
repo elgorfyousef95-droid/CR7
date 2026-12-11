@@ -79,7 +79,7 @@ export function LeloHomeDashboard() {
       if (alive) setAccount(profile as Account);
       const { data: members } = await client.from("conversation_members").select("conversation_id,last_read_at").eq("user_id",session.user.id).is("archived_at",null);
       const ids = (members || []).map(x=>x.conversation_id);
-      const { data: conversations } = ids.length ? await client.from("conversations").select("id,title,conversation_type,updated_at").in("id",ids).order("updated_at",{ascending:false}).limit(5) : {data:[]};
+      const { data: conversations } = ids.length ? await client.from("conversations").select("id,title,conversation_type,updated_at").in("id",ids).limit(60) : {data:[]};
       const { count: storyCount } = await client.from("lames_stories").select("id",{count:"exact",head:true}).gt("expires_at",new Date().toISOString());
       const { count: contactCount } = await client.from("lames_contacts").select("contact_user_id",{count:"exact",head:true}).eq("owner_id",session.user.id);
       const { count: unreadCount } = await client.from("notifications").select("id",{count:"exact",head:true}).eq("user_id",session.user.id).eq("is_read",false);
@@ -87,9 +87,9 @@ export function LeloHomeDashboard() {
         let title=c.title || (c.conversation_type==="group"?"مجموعة":"محادثة جديدة");
         if(!c.title&&c.conversation_type==="direct"){const {data:member}=await client.from("conversation_members").select("user_id").eq("conversation_id",c.id).neq("user_id",session.user.id).limit(1).maybeSingle();if(member){const {data:person}=await client.from("member_directory").select("full_name,username").eq("id",member.user_id).maybeSingle();title=person?.full_name||person?.username||title;}}
         const {data:m}=await client.from("messages").select("body,created_at").eq("conversation_id",c.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
-        return {id:c.id,title,last:m?.body || "ابدأ المحادثة",time:m?.created_at ? new Date(m.created_at).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : ""};
+        return {id:c.id,title,last:m?.body || "ابدأ المحادثة",time:m?.created_at ? new Date(m.created_at).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : "",sortAt:m?.created_at||c.updated_at};
       }));
-      if (alive) { setRecent(rows); setStats({chats:ids.length,unread:unreadCount||0,stories:storyCount||0,contacts:contactCount||0}); }
+      rows.sort((a,b)=>new Date(b.sortAt).getTime()-new Date(a.sortAt).getTime());\n      if (alive) { setRecent(rows.slice(0,5).map(({sortAt,...row})=>row)); setStats({chats:ids.length,unread:unreadCount||0,stories:storyCount||0,contacts:contactCount||0}); }
     })();
     return ()=>{alive=false;};
   },[]);
@@ -119,14 +119,14 @@ export function LeloChatsPage() {
     const {data:members}=await client.from("conversation_members").select("conversation_id").eq("user_id",session.user.id).is("archived_at",null);
     const ids=(members||[]).map(x=>x.conversation_id);
     if(!ids.length){if(alive){setItems([]);setLoading(false)}return;}
-    const {data:conversations}=await client.from("conversations").select("id,title,conversation_type,updated_at").in("id",ids).order("updated_at",{ascending:false});
+    const {data:conversations}=await client.from("conversations").select("id,title,conversation_type,updated_at").in("id",ids);
     const rows=await Promise.all((conversations||[]).map(async conversation=>{
       let title=conversation.title||(conversation.conversation_type==="group"?"مجموعة":"محادثة فردية");
       if(!conversation.title&&conversation.conversation_type==="direct"){const {data:member}=await client.from("conversation_members").select("user_id").eq("conversation_id",conversation.id).neq("user_id",session.user.id).limit(1).maybeSingle();if(member){const {data:person}=await client.from("member_directory").select("full_name,username").eq("id",member.user_id).maybeSingle();title=person?.full_name||person?.username||title;}}
       const {data:message}=await client.from("messages").select("body,created_at").eq("conversation_id",conversation.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
-      return {id:conversation.id,title,last:message?.body||"ابدأ المحادثة الآن",time:message?.created_at?new Date(message.created_at).toLocaleString("ar-EG",{dateStyle:"short",timeStyle:"short"}):"",type:conversation.conversation_type};
+      return {id:conversation.id,title,last:message?.body||"ابدأ المحادثة الآن",time:message?.created_at?new Date(message.created_at).toLocaleString("ar-EG",{dateStyle:"short",timeStyle:"short"}):"",type:conversation.conversation_type,sortAt:message?.created_at||conversation.updated_at};
     }));
-    if(alive){setItems(rows);setLoading(false);}
+    rows.sort((a,b)=>new Date(b.sortAt).getTime()-new Date(a.sortAt).getTime());\n    if(alive){setItems(rows);setLoading(false);}
   })();return()=>{alive=false}},[]);
   useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{
     if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;
