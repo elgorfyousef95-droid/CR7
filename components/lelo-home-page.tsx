@@ -11,7 +11,7 @@ import {
 import { getSupabase } from "@/lib/supabase";
 import { readLocalMessages, saveLocalMessage, type LocalMessage, readSettings, saveSettings, readCachedChats, saveCachedChats, updateLocalMessage } from "@/lib/offline";
 
-type Screen = "welcome" | "signup" | "login" | "recover" | "app";
+type Screen = "splash" | "welcome" | "signup" | "login" | "recover" | "app";
 type Tab = "home" | "chats" | "status" | "calls" | "contacts" | "ai" | "settings";
 type Profile = { id: string; full_name?: string; username?: string; avatar_path?: string | null; phone?: string };
 type ChatPreview = { id: string; title: string; last: string; time: string; unread: number; avatar?: string | null; type: string; otherUserId?: string };
@@ -31,7 +31,7 @@ const wallpapers = [
 const emptyPrefs: LocalPrefs = { wallpaper: "midnight", theme: "dark", notifications: true };
 
 export default function HomePage({ initialTab = "home", initialConversationId }: { initialTab?: Tab; initialConversationId?: string }) {
-  const [screen, setScreen] = useState<Screen>("welcome");
+  const [screen, setScreen] = useState<Screen>("splash");
   const [tab, setTab] = useState<Tab>(initialTab);
   const [step, setStep] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
@@ -90,15 +90,42 @@ export default function HomePage({ initialTab = "home", initialConversationId }:
     window.addEventListener("offline", offlineHandler);
     setPrefs(readSettings(emptyPrefs));
     setLocalMessages(readLocalMessages());
-    const timer = window.setTimeout(() => {
-      const stored = localStorage.getItem("lelo.profile");
-      if (stored) {
-        try { setProfile(JSON.parse(stored)); setScreen("app"); }
-        catch { setScreen("login"); }
-      } else setScreen("welcome");
-    }, 3900);
+    let alive = true;
+    const timer = window.setTimeout(async () => {
+      if (!supabase) {
+        if (alive) setScreen(localStorage.getItem("lelo.onboarded") === "1" ? "login" : "signup");
+        return;
+      }
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!alive) return;
+        if (session?.user?.id) {
+          const { data: savedProfile } = await supabase.from("profiles")
+            .select("id,full_name,username,avatar_path").eq("id", session.user.id).maybeSingle();
+          if (!alive) return;
+          const cached = (() => { try { return JSON.parse(localStorage.getItem("lelo.profile") || "{}"); } catch { return {}; } })();
+          const account: Profile = {
+            id: session.user.id,
+            full_name: savedProfile?.full_name || cached.full_name || session.user.user_metadata?.full_name || "عضو LELO",
+            username: savedProfile?.username || cached.username || session.user.user_metadata?.username,
+            avatar_path: savedProfile?.avatar_path || cached.avatar_path || null,
+            phone: session.user.phone || cached.phone,
+          };
+          localStorage.setItem("lelo.profile", JSON.stringify(account));
+          localStorage.setItem("lelo.onboarded", "1");
+          setProfile(account);
+          setScreen("app");
+        } else {
+          localStorage.removeItem("lelo.profile");
+          setScreen(localStorage.getItem("lelo.onboarded") === "1" ? "login" : "signup");
+        }
+      } catch {
+        if (alive) setScreen(localStorage.getItem("lelo.onboarded") === "1" ? "login" : "signup");
+      }
+    }, 5000);
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     return () => {
+      alive = false;
       window.clearTimeout(timer);
       window.removeEventListener("online", onlineHandler);
       window.removeEventListener("offline", offlineHandler);
@@ -350,6 +377,7 @@ export default function HomePage({ initialTab = "home", initialConversationId }:
         if (p) Object.assign(account, p);
       }
       localStorage.setItem("lelo.profile", JSON.stringify(account));
+      localStorage.setItem("lelo.onboarded", "1");
       setProfile(account); setScreen("app"); setTab("chats");
       setNotice(action === "signup" ? "تم إنشاء حسابك بنجاح." : "مرحبًا بعودتك.");
       if (action === "signup") setSignup({ fullName: "", username: "", phone: "", password: "", confirm: "", recovery: "" });
@@ -758,11 +786,33 @@ export default function HomePage({ initialTab = "home", initialConversationId }:
   function signOut() {
     void supabase?.auth.signOut();
     localStorage.removeItem("lelo.profile");
-    setProfile(null); setScreen("welcome"); setTab("chats"); setActiveChat(null);
+    localStorage.setItem("lelo.onboarded", "1");
+    setProfile(null); setScreen("login"); setTab("chats"); setActiveChat(null);
   }
+
+  useEffect(() => {
+    if (!profile || !activeChat || !online || !supabase) return;
+    void syncQueuedMessages(activeChat.id);
+  }, [profile?.id, activeChat?.id, online]);
 
   const filteredChats = chats.filter((chat) => chat.title.toLowerCase().includes(searchText.toLowerCase()));
   const messagesForActive = localMessages.filter((message) => message.conversationId === (activeChat?.id || "local-notes"));
+
+  if (screen === "splash") {
+    return (
+      <main className="lelo-splash" aria-label="LELO CHAT">
+        <div className="splash-glow splash-glow-a" /><div className="splash-glow splash-glow-b" />
+        <div className="splash-stars" />
+        <div className="splash-emblem">
+          <svg viewBox="0 0 120 120" role="img" aria-label="LELO"><defs><linearGradient id="lelo-splash-mark" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#a5ffec"/><stop offset="1" stopColor="#8299ff"/></linearGradient></defs><path d="M60 9C31 9 9 29 9 55c0 15 8 28 21 37l-5 19 22-11c4 1 8 2 13 2 29 0 51-20 51-46S89 9 60 9Z" fill="url(#lelo-splash-mark)"/><path d="M36 43h49M36 57h36M36 71h23" stroke="#11243a" strokeWidth="6" strokeLinecap="round"/></svg>
+        </div>
+        <div className="splash-wordmark">LELO <span>CHAT</span></div>
+        <p>كل محادثاتك في مكان واحد</p>
+        <div className="splash-loader"><i /></div>
+        <small>تواصل أقرب. لحظات أسرع.</small>
+      </main>
+    );
+  }
 
   if (screen !== "app") {
     return (
