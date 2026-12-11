@@ -42,8 +42,8 @@ export default function HomePage() {
   async function enterGame() {
     try {
       if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-    } catch { /* Orientation locking is browser- and device-dependent. */ }
-    setActive("play");
+    } catch { /* Fullscreen is optional and browser-dependent. */ }
+    window.location.assign("/play");
   }
 
   if (splash) return <main className="splash">
