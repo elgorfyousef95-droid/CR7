@@ -268,6 +268,14 @@ export default function HomePage() {
     return () => { void supabase.removeChannel(channel); };
   }, [profile?.id, online, prefs.notifications]);
 
+  useEffect(() => {
+    if (tab === "contacts" && profile && online) void loadFriendRequests();
+  }, [tab, profile?.id, online]);
+
+  useEffect(() => {
+    if (tab === "status" && profile && online) void loadStories();
+  }, [tab, profile?.id, online]);
+
   async function finishAuth(action: "signup" | "signin") {
     setError(""); setNotice("");
     if (!supabase) { setError("إعداد الاتصال بقاعدة البيانات غير مكتمل."); return; }
