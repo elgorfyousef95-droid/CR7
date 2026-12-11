@@ -5,10 +5,10 @@ import { ArrowLeft, Eye, EyeOff, Fingerprint, LockKeyhole, ShieldCheck, Smartpho
 
 const digits=(v:string)=>v.replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d).toString());
 function normalizePhone(raw:string){
-  let p=digits(raw).replace(/[\\s().-]/g,"");
-  if(/^01[0125]\\d{8}$/.test(p)) p="+2"+p;
-  else if(/^201[0125]\\d{8}$/.test(p)) p="+"+p;
-  return /^\\+201[0125]\\d{8}$/.test(p)?p:null;
+  let p=digits(raw).replace(/[\s().-]/g,"");
+  if(/^01[0125]\d{8}$/.test(p)) p="+2"+p;
+  else if(/^201[0125]\d{8}$/.test(p)) p="+"+p;
+  return /^\+201[0125]\d{8}$/.test(p)?p:null;
 }
 export default function LoginPage(){
  const router=useRouter();
@@ -64,7 +64,7 @@ export default function LoginPage(){
     <form onSubmit={submit}>
      {mode==="register"&&<>
       <label htmlFor="cr7-name">الاسم</label><div className="login-input"><UserRound size={18}/><input id="cr7-name" value={name} onChange={e=>setName(e.target.value)} placeholder="اسمك داخل اللعبة" autoComplete="name"/></div>
-      <label htmlFor="cr7-username">اسم المستخدم</label><div className="login-input"><AtSign size={18}/><input id="cr7-username" value={username} onChange={e=>setUsername(e.target.value.replace(/\\s/g,""))} placeholder="username" autoComplete="username"/></div>
+      <label htmlFor="cr7-username">اسم المستخدم</label><div className="login-input"><AtSign size={18}/><input id="cr7-username" value={username} onChange={e=>setUsername(e.target.value.replace(/\s/g,""))} placeholder="username" autoComplete="username"/></div>
      </>}
      <label htmlFor="cr7-phone">رقم الهاتف</label><div className="login-input"><Smartphone size={18}/><input id="cr7-phone" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="01xxxxxxxxx" autoComplete="tel" inputMode="tel"/></div>
      <label htmlFor="cr7-password">كلمة المرور</label><div className="login-input"><LockKeyhole size={18}/><input id="cr7-password" type={visible?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder="8 أحرف على الأقل" autoComplete={mode==="login"?"current-password":"new-password"}/><button type="button" onClick={()=>setVisible(!visible)} aria-label="إظهار كلمة المرور">{visible?<EyeOff size={18}/>:<Eye size={18}/>}</button></div>
