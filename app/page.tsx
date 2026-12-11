@@ -361,7 +361,7 @@ export default function HomePage() {
       .order("created_at", { ascending: false }).limit(40);
     if (requestError || !data?.length) { setFriendRequests([]); return; }
     const otherIds = [...new Set(data.map((row) => row.sender_id === profile.id ? row.receiver_id : row.sender_id))];
-    const { data: people } = await supabase.from("profiles").select("id,full_name,username").in("id", otherIds);
+    const { data: people } = await supabase.from("member_directory").select("id,full_name,username").in("id", otherIds);
     const byId = new Map((people || []).map((person) => [person.id, person]));
     setFriendRequests(data.map((row) => {
       const other = byId.get(row.sender_id === profile.id ? row.receiver_id : row.sender_id);
@@ -430,7 +430,7 @@ export default function HomePage() {
     }
     setContactBusy(true); setError("");
     const { data, error: searchError } = await supabase.from("member_directory")
-      .select("id,username,full_name,avatar_path").ilike("username", `%${contactQuery.trim()}%`).limit(15);
+      .select("id,username,full_name,avatar_path").eq("is_private", false).ilike("username", `%${contactQuery.trim()}%`).limit(15);
     if (searchError) setError("تعذر البحث في دليل الأعضاء. تحقق من صلاحيات قاعدة البيانات.");
     else setContactResults((data || []).filter((item) => item.id !== profile?.id));
     setContactBusy(false);
