@@ -1,5 +1,2 @@
-import HomePage from "@/components/lelo-home-page";
-
-export default function ChatsPage() {
-  return <HomePage initialTab="chats" />;
-}
+import { LeloChatsPage } from "@/components/lelo-v2";
+export default function ChatsPage() { return <LeloChatsPage />; }
