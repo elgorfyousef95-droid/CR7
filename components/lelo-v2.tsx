@@ -190,10 +190,16 @@ export function LeloConversationPage({ conversationId }: { conversationId: strin
     return()=>{alive=false;window.removeEventListener("online",on);window.removeEventListener("offline",off);if(channel&&client)void client.removeChannel(channel)};
   },[conversationId]);
   useEffect(()=>{if(!online||!profileId)return;const client=getSupabase();if(!client)return;void(async()=>{const queued=readLocalMessages().filter(x=>x.conversationId===conversationId&&x.senderId===profileId&&x.status==="queued");for(const item of queued){const {error}=await client.from("messages").insert({conversation_id:conversationId,sender_id:profileId,body:item.body,message_type:item.messageType||"text",client_message_id:item.id});if(!error||error.code==="23505"){updateLocalMessage(item.id,{status:"sent"});setMessages(old=>old.map(row=>row.id===item.id?{...row,client_message_id:item.id}:row));}}})();},[online,profileId,conversationId]);
-  async function send(){const body=draft.trim();if(!body||!profileId||busy)return;const client=getSupabase();if(!client)return;setBusy(true);setError("");setDraft("");const localId=crypto.randomUUID();const now=new Date().toISOString();const local={id:localId,sender_id:profileId,body,created_at:now,client_message_id:localId};setMessages(old=>[...old,local]);
-    if(!navigator.onLine){setError("تم حفظ الرسالة على الشاشة مؤقتًا. ستحتاج مزامنة عند عودة الاتصال.");setBusy(false);return;}
+  async function send(){
+    const body=draft.trim();if(!body||!profileId||busy)return;const client=getSupabase();if(!client)return;
+    setBusy(true);setError("");setDraft("");
+    const localId=crypto.randomUUID();const now=new Date().toISOString();
+    const local:LocalMessage={id:localId,conversationId,senderId:profileId,body,createdAt:now,status:"queued",messageType:"text"};
+    saveLocalMessage(local);setMessages(old=>[...old,{id:localId,sender_id:profileId,body,created_at:now,client_message_id:localId}]);
+    if(!navigator.onLine){setError("تم حفظ الرسالة على هذا الجهاز، وستتم مزامنتها عند عودة الاتصال.");setBusy(false);return;}
     const {error:sendError}=await client.from("messages").insert({conversation_id:conversationId,sender_id:profileId,body,message_type:"text",client_message_id:localId});
-    if(sendError){setError("تعذر إرسال الرسالة إلى الخادم. حاول مرة أخرى.");setMessages(old=>old.filter(x=>x.id!==localId));setDraft(body);}else{await client.from("conversations").update({updated_at:now}).eq("id",conversationId);}
+    if(!sendError||sendError.code==="23505"){updateLocalMessage(localId,{status:"sent"});}
+    else{setError("تعذر إرسال الرسالة الآن. تم الاحتفاظ بها محليًا وستتم إعادة المحاولة عند عودة الاتصال.");}
     setBusy(false);
   }
   return <LeloShell title={title} subtitle={online?"محادثة مباشرة · مزامنة الخادم":"غير متصل · الرسائل الجديدة لن تُرسل حتى عودة الاتصال."}>
