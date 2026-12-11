@@ -1,9 +1,12 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  reactStrictMode: true,
+  output: "export",
+  basePath: "/CR7",
+  assetPrefix: "/CR7/",
+  trailingSlash: true,
   poweredByHeader: false,
-  images: { remotePatterns: [{ protocol: "https", hostname: "**.supabase.co" }] },
+  images: { unoptimized: true },
 };
 
 export default nextConfig;
