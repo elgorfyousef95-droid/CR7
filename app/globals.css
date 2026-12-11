@@ -69,3 +69,9 @@
  .topbar{padding-inline:15px}
 }
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.presence-dot{position:absolute;width:11px;height:11px;border-radius:50%;background:#45e3a4;border:2px solid #111d2e;bottom:1px;left:0;box-shadow:0 0 0 3px rgba(69,227,164,.12)}
+.chat-avatar{position:relative}
+.conversation-person small{display:flex;align-items:center;gap:6px}
+.conversation-person small:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#718096}
+.conversation-person small:has(+ .online-presence):before{background:#45e3a4}
