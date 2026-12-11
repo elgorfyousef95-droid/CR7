@@ -19,3 +19,5 @@
 .sync-contacts-btn{display:flex;align-items:center;justify-content:center;gap:8px;height:43px;width:100%;margin:0 0 11px;border:1px solid rgba(112,224,208,.22);border-radius:12px;background:rgba(112,224,208,.07);color:#9ceadd;font-size:11px;font-weight:700}.sync-contacts-btn:disabled{opacity:.6}
 
 .request-pending{font-size:9px;color:#e4c48b;background:rgba(228,196,139,.09);border:1px solid rgba(228,196,139,.14);padding:5px 9px;border-radius:20px}
+
+.message-image,.message-video{display:block;max-width:min(100%,320px);max-height:300px;border-radius:11px;margin-bottom:6px;object-fit:cover}.message-audio{display:block;max-width:260px;width:100%;height:38px;margin:3px 0}.message-file{display:flex;align-items:center;gap:8px;color:#b8f5e9;text-decoration:none;padding:5px 0;max-width:250px;overflow-wrap:anywhere}.message-file svg{flex:none}
