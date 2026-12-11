@@ -111,6 +111,9 @@ export default function HomePage({ initialTab = "chats", initialConversationId }
 
   useEffect(() => {
     if (!profile || !supabase || !online) { setOnlineUsers(new Set()); return; }
+    let visibility: { showOnline?: boolean } = {};
+    try { visibility = JSON.parse(localStorage.getItem("lelo.privacy") || "{}"); } catch { visibility = {}; }
+    if (visibility.showOnline === false) { setOnlineUsers(new Set()); return; }
     const presence = supabase.channel("lelo-presence", { config: { presence: { key: profile.id } } });
     presence.on("presence", { event: "sync" }, () => {
       setOnlineUsers(new Set(Object.keys(presence.presenceState())));
