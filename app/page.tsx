@@ -119,7 +119,7 @@ export default function HomePage() {
       if (!/^[a-zA-Z0-9_]{3,24}$/.test(signup.username)) { setError("اسم المستخدم من 3 إلى 24 حرفًا إنجليزيًا أو رقمًا أو _."); return; }
       if (signup.password.length < 8) { setError("كلمة المرور يجب أن تكون 8 أحرف على الأقل."); return; }
       if (signup.password !== signup.confirm) { setError("كلمتا المرور غير متطابقتين."); return; }
-      if (signup.recovery.trim().length < 6) { setError("اختر رمز استرداد سريًا من 6 أحرف على الأقل."); return; }
+      if (signup.recovery.trim().length < 8) { setError("اختر رمز استرداد سريًا من 8 أحرف على الأقل."); return; }
     } else {
       if (!login.phone.trim() || !login.password) { setError("اكتب رقم الهاتف وكلمة المرور."); return; }
     }
@@ -128,7 +128,7 @@ export default function HomePage() {
       const body = action === "signup"
         ? { action, username: signup.username, phone: signup.phone, password: signup.password, full_name: signup.fullName }
         : { action, identifier: login.phone, phone: login.phone, password: login.password };
-      const { data, error: invokeError } = await supabase.functions.invoke("hanoon-username-auth", { body });
+      const { data, error: invokeError } = await supabase.functions.invoke("lelo-auth", { body });
       if (invokeError || data?.error || !data?.session) {
         setError(data?.error || invokeError?.message || "تعذر إتمام العملية. راجع البيانات وحاول مرة أخرى.");
         return;
@@ -204,7 +204,7 @@ export default function HomePage() {
     setContactResults((items) => items.filter((item) => item.id !== person.id));
   }
 
-  async function askLeloAI() {
+  async function recoverPassword() {\n    setError(""); setNotice("");\n    if (!supabase || !recovery.phone.trim() || recovery.code.trim().length < 8 || recovery.password.length < 8 || recovery.password !== recovery.confirm) { setError("راجع رقم الهاتف ورمز الاسترداد وتأكد من تطابق كلمة المرور الجديدة."); return; }\n    setLoading(true);\n    try {\n      const { data, error: invokeError } = await supabase.functions.invoke("lelo-auth", { body: { action: "recover", phone: recovery.phone, recovery_code: recovery.code, new_password: recovery.password } });\n      if (invokeError || data?.error || !data?.ok) { setError(data?.error || invokeError?.message || "تعذر استعادة الحساب."); return; }\n      setNotice("تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.");\n      setLogin({ phone: recovery.phone, password: "" });\n      setRecovery({ phone: "", code: "", password: "", confirm: "" });\n      setScreen("login");\n    } catch { setError("تعذر الاتصال بخدمة استرداد الحساب."); }\n    finally { setLoading(false); }\n  }\n\n  async function askLeloAI() {
     const prompt = aiPrompt.trim();
     if (!prompt) return;
     setAiBusy(true); setAiAnswer(""); setError("");
@@ -312,7 +312,7 @@ export default function HomePage() {
             </div>
             <div className="security-note"><ShieldCheck size={18} /><span>لن نرسل رمز تحقق إلى الهاتف. الاسترداد يتم بالرمز السري المحفوظ بصورة آمنة على الخادم.</span></div>
             {error && <div className="form-error">{error}</div>}
-            <button className="primary-btn full" onClick={() => setError("خدمة استرداد الحساب الآمنة لم تُفعّل على الخادم بعد. لن نغيّر كلمة المرور قبل تجهيزها واختبارها.")}>إعادة تعيين كلمة المرور <ArrowLeft size={18} /></button>
+            <button className="primary-btn full" onClick={() => void recoverPassword()} disabled={loading}>{loading ? "جارٍ التحقق..." : "إعادة تعيين كلمة المرور"} <ArrowLeft size={18} /></button>
           </section>
         )}
         <div className="auth-bottom"><span>LELO CHAT</span><span>تواصل بطريقتك</span></div>
