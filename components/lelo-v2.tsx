@@ -20,6 +20,7 @@ export function LeloShell({ title, subtitle, children }: { title: string; subtit
   const [account, setAccount] = useState<Account | null>(null);
   const [ready, setReady] = useState(false);
   const [online, setOnline] = useState(true);
+  const [unreadCount,setUnreadCount]=useState(0);
   useEffect(() => {
     try { const saved = JSON.parse(localStorage.getItem("lelo.v2.preferences") || "{}"); document.documentElement.dataset.leloWallpaper = saved.wallpaper || "aurora"; } catch {}
     const client = getSupabase();
@@ -41,6 +42,7 @@ export function LeloShell({ title, subtitle, children }: { title: string; subtit
     })();
     return () => { alive = false; window.removeEventListener("online", on); window.removeEventListener("offline", off); };
   }, [router]);
+  useEffect(()=>{if(!account)return;const client=getSupabase();if(!client)return;let alive=true;void(async()=>{const {count}=await client.from("notifications").select("id",{count:"exact",head:true}).eq("user_id",account.id).eq("is_read",false);if(alive)setUnreadCount(count||0)})();const channel=client.channel("lelo-v2-bell-"+account.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+account.id},()=>setUnreadCount(value=>value+1)).subscribe();return()=>{alive=false;void client.removeChannel(channel)}},[account?.id]);
   async function signOut() {
     await getSupabase()?.auth.signOut();
     localStorage.removeItem("lelo.profile");
@@ -56,7 +58,7 @@ export function LeloShell({ title, subtitle, children }: { title: string; subtit
       <div className="v2-sidebar-bottom"><span className={online ? "v2-online" : "v2-offline"}>{online ? <Wifi size={14}/> : <WifiOff size={14}/>} {online ? "متصل" : "غير متصل"}</span><button onClick={() => void signOut()}><LogOut size={17}/> تسجيل الخروج</button></div>
     </aside>
     <section className="v2-main">
-      <header className="v2-topbar"><div><span className="v2-kicker">مساحة التواصل الخاصة بك</span><h1>{title}</h1><p>{subtitle}</p></div><div className="v2-top-actions"><Link href="/chats" aria-label="بحث في المحادثات"><Search size={19}/></Link><Link href="/notifications" aria-label="الإشعارات"><Bell size={19}/></Link><Link href="/profile" className="v2-top-avatar">{avatar}</Link></div></header>
+      <header className="v2-topbar"><div><span className="v2-kicker">مساحة التواصل الخاصة بك</span><h1>{title}</h1><p>{subtitle}</p></div><div className="v2-top-actions"><Link href="/chats" aria-label="بحث في المحادثات"><Search size={19}/></Link><Link href="/notifications" aria-label="الإشعارات" className="v2-bell"><Bell size={19}/>{unreadCount>0&&<i>{unreadCount>99?"99+":unreadCount}</i>}</Link><Link href="/profile" className="v2-top-avatar">{avatar}</Link></div></header>
       <div className="v2-content">{children}</div>
       <footer className="v2-footer"><span>LELO CHAT</span><span><ShieldCheck size={13}/> بياناتك ضمن حسابك</span></footer>
     </section>
@@ -260,10 +262,11 @@ export function LeloStatusPage() {
 }
 
 export function LeloNotificationsPage() {
-  const [items,setItems]=useState<Array<{id:string;title:string;body:string;created_at:string;is_read:boolean}>>([]);
-  useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;const {data}=await client.from("notifications").select("id,title,body,created_at,is_read").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(60);if(alive)setItems(data||[])})();return()=>{alive=false}},[]);
-  async function mark(id:string){const client=getSupabase();if(!client)return;await client.from("notifications").update({is_read:true,read_at:new Date().toISOString()}).eq("id",id);setItems(old=>old.map(x=>x.id===id?{...x,is_read:true}:x));}
-  return <LeloShell title="الإشعارات" subtitle="تابع التنبيهات والتحديثات المرتبطة بحسابك."><section className="v2-panel">{items.length?items.map(n=><button key={n.id} className="v2-notification" onClick={()=>void mark(n.id)}><span className={n.is_read?"":"unread"}/><span><b>{n.title}</b><small>{n.body}</small><time>{new Date(n.created_at).toLocaleString("ar-EG")}</time></span></button>):<div className="v2-empty"><Bell size={27}/><b>لا توجد إشعارات</b><span>ستظهر التحديثات الجديدة هنا.</span></div>}</section></LeloShell>;
+  const router=useRouter();
+  const [items,setItems]=useState<Array<{id:string;title:string;body:string;created_at:string;is_read:boolean;target_type?:string|null;target_id?:string|null;target_route?:string|null}>>([]);
+  useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;const {data}=await client.from("notifications").select("id,title,body,created_at,is_read,target_type,target_id,target_route").eq("user_id",session.user.id).order("created_at",{ascending:false}).limit(60);if(alive)setItems(data||[])})();return()=>{alive=false}},[]);
+  async function mark(item:typeof items[number]){const client=getSupabase();if(!client)return;if(!item.is_read)await client.from("notifications").update({is_read:true,read_at:new Date().toISOString()}).eq("id",item.id);setItems(old=>old.map(x=>x.id===item.id?{...x,is_read:true}:x));if(item.target_type==="conversation"&&item.target_id)router.push("/chat/"+item.target_id);else if(item.target_type==="friend_request"||item.target_route?.includes("member"))router.push("/contacts");}
+  return <LeloShell title="الإشعارات" subtitle="تابع التنبيهات والتحديثات المرتبطة بحسابك."><section className="v2-panel">{items.length?items.map(n=><button key={n.id} className="v2-notification" onClick={()=>void mark(n)}><span className={n.is_read?"":"unread"}/><span><b>{n.title}</b><small>{n.body}</small><time>{new Date(n.created_at).toLocaleString("ar-EG")}</time></span></button>):<div className="v2-empty"><Bell size={27}/><b>لا توجد إشعارات</b><span>ستظهر التحديثات الجديدة هنا.</span></div>}</section></LeloShell>;
 }
 
 export function LeloDevicesPage() {
