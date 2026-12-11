@@ -89,7 +89,8 @@ export function LeloHomeDashboard() {
         const {data:m}=await client.from("messages").select("body,created_at").eq("conversation_id",c.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
         return {id:c.id,title,last:m?.body || "ابدأ المحادثة",time:m?.created_at ? new Date(m.created_at).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : "",sortAt:m?.created_at||c.updated_at};
       }));
-      rows.sort((a,b)=>new Date(b.sortAt).getTime()-new Date(a.sortAt).getTime());\n      if (alive) { setRecent(rows.slice(0,5).map(({sortAt,...row})=>row)); setStats({chats:ids.length,unread:unreadCount||0,stories:storyCount||0,contacts:contactCount||0}); }
+      rows.sort((a,b)=>new Date(b.sortAt).getTime()-new Date(a.sortAt).getTime());
+      if (alive) { setRecent(rows.slice(0,5).map(({sortAt,...row})=>row)); setStats({chats:ids.length,unread:unreadCount||0,stories:storyCount||0,contacts:contactCount||0}); }
     })();
     return ()=>{alive=false;};
   },[]);
@@ -126,7 +127,8 @@ export function LeloChatsPage() {
       const {data:message}=await client.from("messages").select("body,created_at").eq("conversation_id",conversation.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
       return {id:conversation.id,title,last:message?.body||"ابدأ المحادثة الآن",time:message?.created_at?new Date(message.created_at).toLocaleString("ar-EG",{dateStyle:"short",timeStyle:"short"}):"",type:conversation.conversation_type,sortAt:message?.created_at||conversation.updated_at};
     }));
-    rows.sort((a,b)=>new Date(b.sortAt).getTime()-new Date(a.sortAt).getTime());\n    if(alive){setItems(rows);setLoading(false);}
+    rows.sort((a,b)=>new Date(b.sortAt).getTime()-new Date(a.sortAt).getTime());
+    if(alive){setItems(rows);setLoading(false);}
   })();return()=>{alive=false}},[]);
   useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{
     if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;
