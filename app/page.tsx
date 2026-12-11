@@ -18,6 +18,7 @@ type ChatPreview = { id: string; title: string; last: string; time: string; unre
 type LocalPrefs = { wallpaper: string; theme: "dark" | "light"; notifications: boolean };
 type AppNotification = { id: string; title: string; body: string; created_at: string; is_read: boolean; target_route?: string | null };
 type FriendRequest = { id: string; sender_id: string; receiver_id: string; status: string; created_at: string; otherName: string; otherUsername?: string };
+type StoryCard = { id: string; user_id: string; media_type: "image" | "video"; caption?: string | null; created_at: string; expires_at: string; url: string; userName: string; visibility: string };
 
 const wallpapers = [
   { id: "midnight", label: "منتصف الليل", style: "linear-gradient(145deg,#101c31,#09101d 65%,#172b45)" },
@@ -65,6 +66,14 @@ export default function HomePage() {
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [groupName, setGroupName] = useState("");
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
+  const [stories, setStories] = useState<StoryCard[]>([]);
+  const [showStoryComposer, setShowStoryComposer] = useState(false);
+  const [storyText, setStoryText] = useState("");
+  const [storyCaption, setStoryCaption] = useState("");
+  const [storyVisibility, setStoryVisibility] = useState<"everyone" | "contacts">("contacts");
+  const [activeStory, setActiveStory] = useState<StoryCard | null>(null);
+  const [storyBusy, setStoryBusy] = useState(false);
+  const storyFileRef = useRef<HTMLInputElement>(null);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [pushState, setPushState] = useState("غير مفعّلة");
@@ -453,6 +462,79 @@ export default function HomePage() {
     } finally { setContactBusy(false); }
   }
 
+  async function loadStories() {
+    if (!supabase || !profile || !online) return;
+    const { data, error: storyError } = await supabase.from("lames_stories")
+      .select("id,user_id,media_path,media_type,caption,created_at,expires_at,visibility")
+      .gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false }).limit(60);
+    if (storyError || !data?.length) { setStories([]); return; }
+    const userIds = [...new Set(data.map((story) => story.user_id))];
+    const { data: people } = await supabase.from("member_directory").select("id,full_name,username").in("id", userIds);
+    const names = new Map((people || []).map((person) => [person.id, person.full_name || person.username || "عضو LELO"]));
+    const mapped: StoryCard[] = await Promise.all(data.map(async (story) => {
+      const { data: signed } = await supabase.storage.from("lames-stories").createSignedUrl(story.media_path, 3600);
+      return {
+        id: story.id, user_id: story.user_id, media_type: story.media_type as "image" | "video",
+        caption: story.caption, created_at: story.created_at, expires_at: story.expires_at,
+        url: signed?.signedUrl || "", userName: names.get(story.user_id) || "عضو LELO",
+        visibility: story.visibility,
+      };
+    }));
+    setStories(mapped.filter((story) => story.url));
+  }
+
+  async function publishStory(file?: File) {
+    if (!supabase || !profile || !online) { setError("نشر الحالات يحتاج اتصالًا بالإنترنت."); return; }
+    if (!file && !storyText.trim()) { setError("اكتب حالة أو اختر صورة أو فيديو."); return; }
+    setStoryBusy(true); setError("");
+    try {
+      let uploadFile = file;
+      if (!uploadFile) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 1080; canvas.height = 1920;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("تعذر تجهيز الحالة النصية.");
+        const gradient = context.createLinearGradient(0, 0, 1080, 1920);
+        gradient.addColorStop(0, "#152e45"); gradient.addColorStop(0.55, "#29244f"); gradient.addColorStop(1, "#11182b");
+        context.fillStyle = gradient; context.fillRect(0, 0, canvas.width, canvas.height);
+        context.direction = "rtl"; context.textAlign = "center"; context.textBaseline = "middle";
+        context.fillStyle = "#a5f2e4"; context.font = "bold 42px Cairo, sans-serif"; context.fillText("LELO CHAT", 540, 520);
+        context.fillStyle = "#ffffff"; context.font = "bold 62px Cairo, sans-serif";
+        const words = storyText.trim().split(/\s+/); const lines: string[] = []; let line = "";
+        for (const word of words) {
+          const test = line ? line + " " + word : word;
+          if (context.measureText(test).width > 850 && line) { lines.push(line); line = word; } else line = test;
+        }
+        if (line) lines.push(line);
+        const startY = 960 - (lines.length * 82) / 2;
+        lines.slice(0, 12).forEach((value, index) => context.fillText(value, 540, startY + index * 82, 850));
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png", 0.95));
+        if (!blob) throw new Error("تعذر تجهيز الحالة النصية.");
+        uploadFile = new File([blob], "lelo-text-story.png", { type: "image/png" });
+      }
+      if (uploadFile.size > 100 * 1024 * 1024) { setError("الحد الأقصى لحجم الحالة 100 ميجابايت."); return; }
+      const mediaType = uploadFile.type.startsWith("video/") ? "video" : "image";
+      if (!uploadFile.type.startsWith("image/") && !uploadFile.type.startsWith("video/")) { setError("اختر صورة أو فيديو صالحًا."); return; }
+      const safeName = uploadFile.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+      const path = profile.id + "/" + crypto.randomUUID() + "_" + safeName;
+      const { error: uploadError } = await supabase.storage.from("lames-stories").upload(path, uploadFile, { contentType: uploadFile.type, upsert: false });
+      if (uploadError) { setError("تعذر رفع الحالة. تحقق من نوع الملف."); return; }
+      const { error: insertError } = await supabase.from("lames_stories").insert({
+        user_id: profile.id, media_path: path, media_type: mediaType,
+        caption: storyCaption.trim() || null, visibility: storyVisibility,
+      });
+      if (insertError) {
+        await supabase.storage.from("lames-stories").remove([path]);
+        setError("تم إلغاء نشر الحالة لأن حفظ بياناتها لم يكتمل.");
+        return;
+      }
+      setStoryText(""); setStoryCaption(""); setShowStoryComposer(false);
+      setNotice("تم نشر حالتك بنجاح.");
+      await loadStories();
+    } catch (e) { setError(e instanceof Error ? e.message : "حدث خطأ أثناء نشر الحالة."); }
+    finally { setStoryBusy(false); }
+  }
+
   async function loadFriendRequests() {
     if (!supabase || !profile || !online) return;
     const { data, error: requestError } = await supabase.from("friend_requests")
@@ -779,7 +861,7 @@ export default function HomePage() {
               </section>
             </div>
           )}
-          {tab === "status" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">لحظاتك اليومية</span><h1>الحالة</h1></div><button className="primary-btn small-btn"><Camera size={17} /> إضافة حالة</button></div><div className="status-hero"><div className="status-ring"><div className="user-avatar">{profile?.full_name?.slice(0,1) || "L"}</div></div><div><strong>حالتي</strong><p>شارك صورة أو فيديو أو نصًا مع جهات اتصالك.</p></div><button className="outline-btn">إضافة تحديث</button></div><div className="feature-grid"><div className="feature-card"><ImagePlus size={23}/><strong>صورة أو فيديو</strong><span>شارك لحظة من يومك</span></div><div className="feature-card"><Palette size={23}/><strong>حالة نصية</strong><span>اكتب ما يدور في بالك</span></div></div><div className="section-subtitle">الحالات الحديثة</div><div className="empty-state compact-empty"><RadioTower size={25}/><p>لا توجد حالات جديدة الآن.</p></div></div>}
+          {tab === "status" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">لحظاتك اليومية · تختفي بعد 24 ساعة</span><h1>الحالة</h1></div><button className="primary-btn small-btn" onClick={() => setShowStoryComposer(true)}><Plus size={17}/> إضافة حالة</button></div><div className="status-hero"><div className="status-ring"><div className="user-avatar">{profile?.full_name?.slice(0,1) || "L"}</div></div><div><strong>حالتي</strong><p>شارك صورة أو فيديو أو حالة نصية مع أصدقائك.</p></div><button className="outline-btn" onClick={() => setShowStoryComposer(true)}>إنشاء حالة</button></div><div className="section-subtitle">الحالات الحديثة</div>{stories.length ? <div className="stories-grid">{stories.map((story) => <button className="story-card" key={story.id} onClick={() => setActiveStory(story)}>{story.media_type === "video" ? <video src={story.url} muted playsInline/> : <img src={story.url} alt={story.userName}/>}<span>{story.userName}</span><small>{new Date(story.created_at).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"})}</small></button>)}</div> : <div className="empty-state compact-empty"><RadioTower size={25}/><p>لا توجد حالات متاحة الآن. كن أول من يشارك لحظته.</p></div>}</div>}
           {tab === "calls" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">ابقَ قريبًا</span><h1>المكالمات</h1></div><button className="round-add"><Phone size={18}/></button></div><div className="call-banner"><div><span className="eyebrow">تواصل مباشر</span><h2>صوت وصورة،<br/>بكل بساطة.</h2><p>سجل مكالماتك وابدأ اتصالًا مع جهات اتصالك.</p></div><div className="call-art"><Phone size={36}/><Video size={25}/></div></div><div className="section-subtitle">الأخيرة</div><div className="empty-state compact-empty"><Phone size={25}/><p>لا توجد مكالمات حتى الآن.</p></div><p className="muted-note">المكالمات المباشرة تحتاج تفعيل خدمة الاتصال على الخادم واختبارها.</p></div>}
           {tab === "contacts" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">دائرة معارفك</span><h1>جهات الاتصال</h1></div><button className="round-add"><UserPlus size={18}/></button></div><button className="sync-contacts-btn" onClick={() => void syncPhoneContacts()} disabled={contactBusy}><Smartphone size={17}/>{contactBusy ? "جارٍ المزامنة..." : "مزامنة جهات الهاتف"}</button><div className="search-box contact-search"><Search size={17}/><input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void searchContacts(); }} placeholder="ابحث باسم المستخدم..." /><button onClick={() => void searchContacts()} disabled={contactBusy}>{contactBusy ? "..." : "بحث"}</button></div><div className="privacy-banner"><ShieldCheck size={18}/><span>يمكنك اختيار جهات الهاتف بنفسك من زر المزامنة. لا نقرأ دفتر الهاتف في الخلفية، والنتائج تقتصر على الحسابات التي تسمح بالعثور عليها برقم الهاتف.</span></div><div className="friend-requests">
               {friendRequests.filter((request) => request.receiver_id === profile?.id && request.status === "pending").length > 0 && <><div className="section-subtitle">طلبات صداقة واردة</div>{friendRequests.filter((request) => request.receiver_id === profile?.id && request.status === "pending").map((request) => <div className="contact-row" key={request.id}><div className="chat-avatar">{request.otherName.slice(0,1)}</div><div><strong>{request.otherName}</strong><small>@{request.otherUsername || "lelo_member"}</small></div><button className="outline-btn" onClick={() => void acceptFriendRequest(request)}><Check size={15}/> قبول</button><button className="icon-btn" onClick={() => void rejectFriendRequest(request)} aria-label="رفض الطلب"><X size={16}/></button></div>)}</>}
@@ -789,6 +871,8 @@ export default function HomePage() {
           {tab === "settings" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">تحكم في تجربتك</span><h1>الإعدادات</h1></div><Settings size={23}/></div><div className="settings-profile"><div className="user-avatar large">{profile?.full_name?.slice(0,1) || "L"}</div><div><strong>{profile?.full_name}</strong><small>@{profile?.username}</small><small>{profile?.phone}</small></div></div><div className="settings-group"><h3>المظهر والتخصيص</h3><button className="settings-row" onClick={() => setShowWallpaper(!showWallpaper)}><Palette size={19}/><span>خلفية المحادثات</span><ChevronLeft size={17}/></button>{showWallpaper && <div className="wallpaper-grid">{wallpapers.map((wall) => <button key={wall.id} className={prefs.wallpaper === wall.id ? "wallpaper-choice active" : "wallpaper-choice"} style={{ background: wall.style }} onClick={() => updatePrefs({ ...prefs, wallpaper: wall.id })}><span>{wall.label}</span>{prefs.wallpaper === wall.id && <Check size={16}/>}</button>)}</div>}<button className="settings-row" onClick={() => updatePrefs({ ...prefs, theme: prefs.theme === "dark" ? "light" : "dark" })}>{prefs.theme === "dark" ? <Moon size={19}/> : <Sun size={19}/>}<span>المظهر {prefs.theme === "dark" ? "الداكن" : "الفاتح"}</span><ChevronLeft size={17}/></button><button className="settings-row" onClick={() => updatePrefs({ ...prefs, notifications: !prefs.notifications })}><Bell size={19}/><span>الإشعارات الداخلية {prefs.notifications ? "مفعّلة" : "متوقفة محليًا"}</span><ChevronLeft size={17}/></button><button className="settings-row" onClick={() => void enablePushNotifications()}><Smartphone size={19}/><span>الإشعارات الخارجية · {pushState}</span><ChevronLeft size={17}/></button></div><div className="settings-group"><h3>الحساب والخصوصية</h3><button className="settings-row"><ShieldCheck size={19}/><span>الخصوصية والأمان</span><ChevronLeft size={17}/></button><button className="settings-row"><Smartphone size={19}/><span>الأجهزة المرتبطة</span><ChevronLeft size={17}/></button><button className="settings-row"><Archive size={19}/><span>التخزين والبيانات</span><ChevronLeft size={17}/></button></div><button className="logout-btn" onClick={signOut}><LogOut size={18}/> تسجيل الخروج</button></div>}
         </section>
       </div>
+      {showStoryComposer && <div className="modal-backdrop" onClick={() => setShowStoryComposer(false)}><section className="modal-card" onClick={(event) => event.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">شارك لحظتك</span><h2>إنشاء حالة</h2></div><button className="icon-btn" onClick={() => setShowStoryComposer(false)}><X size={18}/></button></div><label className="modal-label">حالة نصية<textarea value={storyText} onChange={(event) => setStoryText(event.target.value)} placeholder="اكتب ما تريد مشاركته..." rows={4}/></label><label className="modal-label">تعليق اختياري<input value={storyCaption} onChange={(event) => setStoryCaption(event.target.value)} placeholder="أضف تعليقًا..." /></label><label className="modal-label">من يمكنه رؤية الحالة<select value={storyVisibility} onChange={(event) => setStoryVisibility(event.target.value as "everyone" | "contacts")}><option value="contacts">المتابعون المتبادلون</option><option value="everyone">الجميع</option></select></label><input ref={storyFileRef} type="file" hidden accept="image/*,video/mp4,video/webm" onChange={(event) => { const file = event.target.files?.[0]; if (file) void publishStory(file); event.target.value = ""; }}/><div className="story-compose-actions"><button className="outline-btn" onClick={() => storyFileRef.current?.click()} disabled={storyBusy}><ImagePlus size={16}/> اختيار صورة أو فيديو</button><button className="primary-btn" onClick={() => void publishStory()} disabled={storyBusy}>{storyBusy ? "جارٍ النشر..." : "نشر الحالة"} <Send size={16}/></button></div></section></div>}
+      {activeStory && <div className="modal-backdrop story-viewer-backdrop" onClick={() => setActiveStory(null)}><section className="story-viewer" onClick={(event) => event.stopPropagation()}><button className="story-close" onClick={() => setActiveStory(null)}><X size={19}/></button>{activeStory.media_type === "video" ? <video src={activeStory.url} controls autoPlay playsInline/> : <img src={activeStory.url} alt={activeStory.userName}/>}<div className="story-viewer-caption"><strong>{activeStory.userName}</strong>{activeStory.caption && <p>{activeStory.caption}</p>}</div></section></div>}
       {showGroupModal && <div className="modal-backdrop" onClick={() => setShowGroupModal(false)}><section className="modal-card" onClick={(event) => event.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">محادثة جماعية</span><h2>إنشاء مجموعة جديدة</h2></div><button className="icon-btn" onClick={() => setShowGroupModal(false)}><X size={18}/></button></div><label className="modal-label">اسم المجموعة<input value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="مثال: أصدقاء الجامعة"/></label><div className="modal-label">اختر الأعضاء</div><div className="group-member-list">{friendRequests.filter((request) => request.status === "accepted").map((request) => { const userId = request.sender_id === profile?.id ? request.receiver_id : request.sender_id; return <label className="group-member-option" key={request.id}><input type="checkbox" checked={selectedGroupMembers.includes(userId)} onChange={(event) => setSelectedGroupMembers((items) => event.target.checked ? [...items, userId] : items.filter((id) => id !== userId))}/><span className="chat-avatar small">{request.otherName.slice(0,1)}</span><span>{request.otherName}</span></label>; })}{friendRequests.filter((request) => request.status === "accepted").length === 0 && <div className="notification-empty">لا يوجد أصدقاء مقبولون بعد. أضف صديقًا أولًا من جهات الاتصال.</div>}</div><button className="primary-btn" onClick={() => void createGroup()} disabled={loading}>{loading ? "جارٍ الإنشاء..." : "إنشاء المجموعة"} <Users size={17}/></button></section></div>}
       <nav className="mobile-nav">
         {([
