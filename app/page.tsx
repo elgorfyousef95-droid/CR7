@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowRight, Bell, Camera, Check, CheckCheck, ChevronLeft, CircleUserRound,
   Clock3, Compass, FilePlus2, ImagePlus, LockKeyhole, LogOut, Menu, MessageCircle,
@@ -43,6 +43,7 @@ export default function HomePage() {
   const [localMessages, setLocalMessages] = useState<LocalMessage[]>([]);
   const [activeChat, setActiveChat] = useState<ChatPreview | null>(null);
   const [messageText, setMessageText] = useState("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchText, setSearchText] = useState("");
   const [signup, setSignup] = useState({ fullName: "", username: "", phone: "", password: "", confirm: "", recovery: "" });
   const [login, setLogin] = useState({ phone: "", password: "" });
@@ -175,13 +176,22 @@ export default function HomePage() {
     let cancelled = false;
     const refreshMessages = async () => {
       const { data } = await supabase.from("messages")
-        .select("id,conversation_id,sender_id,body,created_at")
+        .select("id,conversation_id,sender_id,body,created_at,attachment_path,message_type")
         .eq("conversation_id", activeChat.id).is("deleted_at", null)
         .order("created_at", { ascending: true }).limit(120);
       if (cancelled || !data) return;
-      const remote: LocalMessage[] = data.map((row) => ({
-        id: row.id, conversationId: row.conversation_id, senderId: row.sender_id,
-        body: row.body, createdAt: row.created_at, status: "sent",
+      const remote: LocalMessage[] = await Promise.all(data.map(async (row) => {
+        let attachmentUrl: string | undefined;
+        if (row.attachment_path) {
+          const { data: signed } = await supabase.storage.from("chat-media").createSignedUrl(row.attachment_path, 3600);
+          attachmentUrl = signed?.signedUrl;
+        }
+        return {
+          id: row.id, conversationId: row.conversation_id, senderId: row.sender_id,
+          body: row.body, createdAt: row.created_at, status: "sent" as const,
+          attachmentPath: row.attachment_path || undefined, attachmentUrl,
+          messageType: (row.message_type || "text") as LocalMessage["messageType"],
+        };
       }));
       setLocalMessages((current) => [
         ...current.filter((item) => item.conversationId !== activeChat.id || item.status === "queued"),
@@ -193,12 +203,21 @@ export default function HomePage() {
     void refreshMessages();
     const channel = supabase.channel("lelo-messages-" + activeChat.id)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages", filter: "conversation_id=eq." + activeChat.id }, (event) => {
-        const row = event.new as { id: string; client_message_id?: string | null; conversation_id: string; sender_id: string; body: string; created_at: string };
+        const row = event.new as { id: string; client_message_id?: string | null; conversation_id: string; sender_id: string; body: string; created_at: string; attachment_path?: string | null; message_type?: string };
         if (row.sender_id === profile.id) return;
-        setLocalMessages((current) => current.some((item) => item.id === row.id || item.id === row.client_message_id) ? current : [...current, {
-          id: row.id, conversationId: row.conversation_id, senderId: row.sender_id,
-          body: row.body, createdAt: row.created_at, status: "sent",
-        }]);
+        void (async () => {
+          let attachmentUrl: string | undefined;
+          if (row.attachment_path) {
+            const { data: signed } = await supabase.storage.from("chat-media").createSignedUrl(row.attachment_path, 3600);
+            attachmentUrl = signed?.signedUrl;
+          }
+          setLocalMessages((current) => current.some((item) => item.id === row.id || item.id === row.client_message_id) ? current : [...current, {
+            id: row.id, conversationId: row.conversation_id, senderId: row.sender_id,
+            body: row.body, createdAt: row.created_at, status: "sent",
+            attachmentPath: row.attachment_path || undefined, attachmentUrl,
+            messageType: (row.message_type || "text") as LocalMessage["messageType"],
+          }]);
+        })();
       }).subscribe();
     return () => { cancelled = true; void supabase.removeChannel(channel); };
   }, [activeChat?.id, profile?.id, online]);
@@ -296,6 +315,43 @@ export default function HomePage() {
         setNotice("رسالتك محفوظة على الجهاز، وسنحاول إرسالها عند استقرار الاتصال.");
       }
     }
+  }
+
+  async function sendAttachment(file: File) {
+    if (!activeChat || !profile || !supabase) return;
+    if (!online) { setNotice("المرفقات تحتاج اتصالًا بالإنترنت. يمكنك إرسال النصوص أوفلاين."); return; }
+    if (file.size > 100 * 1024 * 1024) { setError("الحد الأقصى لحجم الملف 100 ميجابايت."); return; }
+    const messageType: LocalMessage["messageType"] = file.type.startsWith("image/") ? "image"
+      : file.type.startsWith("video/") ? "video"
+      : file.type.startsWith("audio/") ? "audio" : "file";
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 90) || "attachment";
+    const path = activeChat.id + "/" + profile.id + "/" + crypto.randomUUID() + "_" + safeName;
+    setAttachmentBusy(true); setError("");
+    try {
+      const { error: uploadError } = await supabase.storage.from("chat-media").upload(path, file, {
+        contentType: file.type || "application/octet-stream", upsert: false,
+      });
+      if (uploadError) { setError("تعذر رفع الملف. تحقق من نوع الملف وصلاحيات المحادثة."); return; }
+      const { data: signed } = await supabase.storage.from("chat-media").createSignedUrl(path, 3600);
+      const local: LocalMessage = {
+        id: crypto.randomUUID(), conversationId: activeChat.id, senderId: profile.id,
+        body: file.name, createdAt: new Date().toISOString(), status: "sent",
+        attachmentPath: path, attachmentUrl: signed?.signedUrl, messageType,
+      };
+      const { error: messageError } = await supabase.from("messages").insert({
+        conversation_id: activeChat.id, sender_id: profile.id, body: file.name,
+        message_type: messageType, attachment_path: path, client_message_id: local.id,
+      });
+      if (messageError) {
+        await supabase.storage.from("chat-media").remove([path]);
+        setError("تم إلغاء رفع الملف لأن الرسالة لم تُحفظ في المحادثة.");
+        return;
+      }
+      saveLocalMessage(local);
+      setLocalMessages((items) => [...items, local]);
+      await loadChats();
+    } catch { setError("حدث خطأ أثناء إرسال المرفق."); }
+    finally { setAttachmentBusy(false); }
   }
 
   async function sendMessage() {
@@ -642,9 +698,9 @@ export default function HomePage() {
                   <div className="conversation-head"><button className="mobile-back" onClick={() => setActiveChat(null)}><ArrowRight size={19} /></button><div className="chat-avatar small">{activeChat.title.slice(0, 1)}</div><div className="conversation-person"><strong>{activeChat.title}</strong><small>{online ? "متاح على LELO" : "غير متصل · ستُحفظ الرسائل للإرسال لاحقًا"}</small></div><button className="icon-btn"><Phone size={18} /></button><button className="icon-btn"><Video size={19} /></button><button className="icon-btn"><MoreHorizontal size={20} /></button></div>
                   <div className="message-stream">
                     {messagesForActive.length === 0 && <div className="day-divider"><span>ابدأ المحادثة</span></div>}
-                    {messagesForActive.map((message) => <div className={message.senderId === profile?.id ? "message-line own" : "message-line incoming"} key={message.id}><div className="message-bubble">{message.body}<div className="message-meta">{new Date(message.createdAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}{message.status === "sent" ? <CheckCheck size={13} /> : <Clock3 size={12} />}</div></div></div>)}
+                    {messagesForActive.map((message) => <div className={message.senderId === profile?.id ? "message-line own" : "message-line incoming"} key={message.id}><div className="message-bubble">{message.attachmentUrl && message.messageType === "image" && <img className="message-image" src={message.attachmentUrl} alt={message.body || "صورة"} />}{message.attachmentUrl && message.messageType === "video" && <video className="message-video" src={message.attachmentUrl} controls playsInline />}{message.attachmentUrl && message.messageType === "audio" && <audio className="message-audio" src={message.attachmentUrl} controls />}{message.attachmentUrl && message.messageType === "file" && <a className="message-file" href={message.attachmentUrl} target="_blank" rel="noreferrer"><FilePlus2 size={17}/>{message.body}</a>}{(!message.messageType || message.messageType === "text") && message.body}<div className="message-meta">{new Date(message.createdAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}{message.status === "sent" ? <CheckCheck size={13} /> : <Clock3 size={12} />}</div></div></div>)}
                   </div>
-                  <div className="composer"><button className="icon-btn"><Plus size={20} /></button><button className="icon-btn"><Paperclip size={18} /></button><input value={messageText} onChange={(e) => setMessageText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void sendMessage(); }} placeholder="اكتب رسالتك..." /><button className="send-btn" onClick={() => void sendMessage()} disabled={!messageText.trim()}><Send size={18} /></button></div>
+                  <div className="composer"><input ref={fileInputRef} type="file" hidden accept="image/*,video/mp4,video/webm,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { const file = event.target.files?.[0]; if (file) void sendAttachment(file); event.target.value = ""; }} /><button className="icon-btn" onClick={() => fileInputRef.current?.click()} disabled={!online || attachmentBusy} aria-label="إرفاق ملف"><Paperclip size={18} /></button><input value={messageText} onChange={(e) => setMessageText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void sendMessage(); }} placeholder="اكتب رسالتك..." /><button className="send-btn" onClick={() => void sendMessage()} disabled={!messageText.trim()}><Send size={18} /></button></div>
                 </> : <div className="conversation-empty"><div className="large-brand"><MessageCircle size={42} /></div><h2>مرحبًا بك في LELO CHAT</h2><p>اختر محادثة من القائمة أو ابدأ تواصلًا جديدًا مع أصدقائك.</p><div className="encryption-caption"><LockKeyhole size={14} /> مساحة تواصل خاصة بك</div></div>}
               </section>
             </div>
