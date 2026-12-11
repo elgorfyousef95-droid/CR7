@@ -30,7 +30,7 @@ const wallpapers = [
 
 const emptyPrefs: LocalPrefs = { wallpaper: "midnight", theme: "dark", notifications: true };
 
-export default function HomePage({ initialTab = "chats" }: { initialTab?: Tab }) {
+export default function HomePage({ initialTab = "chats", initialConversationId }: { initialTab?: Tab; initialConversationId?: string }) {
   const [screen, setScreen] = useState<Screen>("welcome");
   const [tab, setTab] = useState<Tab>(initialTab);
   const [step, setStep] = useState(0);
@@ -259,13 +259,14 @@ export default function HomePage({ initialTab = "chats" }: { initialTab?: Tab })
     const params = new URLSearchParams(window.location.search);
     const requestedTab = params.get("tab");
     if (requestedTab && ["chats", "status", "calls", "contacts", "ai", "settings"].includes(requestedTab)) setTab(requestedTab as Tab);
+    if (initialConversationId && chats.length) { const match = chats.find((chat) => chat.id === initialConversationId); if (match) { setTab("chats"); setActiveChat(match); } }
     if (params.get("show_notifications") === "1") setShowNotifications(true);
     const conversationId = params.get("conversation_id");
     if (conversationId && chats.length) {
       const match = chats.find((chat) => chat.id === conversationId);
       if (match) { setTab("chats"); setActiveChat(match); }
     }
-  }, [chats]);
+  }, [chats, initialConversationId]);
 
   useEffect(() => {
     if (!profile || !supabase || !online) return;
@@ -872,14 +873,14 @@ export default function HomePage({ initialTab = "chats" }: { initialTab?: Tab })
           {notice && <div className="toast"><Check size={16} />{notice}<button onClick={() => setNotice("")}><X size={15} /></button></div>}
           {error && <div className="toast error-toast">{error}<button onClick={() => setError("")}><X size={15} /></button></div>}
           {tab === "chats" && (
-            <div className="chat-layout">
+            <div className={`chat-layout ${initialConversationId ? "single-conversation" : ""}`}>
               <section className={`chat-list-pane ${activeChat ? "hide-mobile" : ""}`}>
                 <div className="section-head"><div><span className="eyebrow">مساحتك اليومية</span><h1>المحادثات</h1></div><button className="round-add" onClick={() => { setShowGroupModal(true); void loadFriendRequests(); }} aria-label="إنشاء مجموعة"><Plus size={19} /></button></div>
                 <div className="search-box"><Search size={17} /><input value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="ابحث في المحادثات..." /><kbd>⌘ K</kbd></div>
                 <div className="filter-row"><button className="selected">الكل</button><button>غير مقروءة</button><button>المفضلة</button></div>
                 <div className="chat-list">
                   {filteredChats.length === 0 ? <div className="empty-state"><div className="empty-icon"><MessageCircle size={25} /></div><h3>ابدأ أول محادثة</h3><p>ابحث عن أصدقائك من جهات الاتصال وأرسل لهم رسالة.</p><button className="outline-btn" onClick={() => { setTab("contacts"); window.location.href = "/contacts"; }}><UserPlus size={16} /> إضافة جهة اتصال</button></div> :
-                    filteredChats.map((chat) => <button className={`chat-row ${activeChat?.id === chat.id ? "chosen" : ""}`} key={chat.id} onClick={() => setActiveChat(chat)}>
+                    filteredChats.map((chat) => <button className={`chat-row ${activeChat?.id === chat.id ? "chosen" : ""}`} key={chat.id} onClick={() => { setActiveChat(chat); window.location.href = "/chat/" + chat.id; }}>
                       <div className="chat-avatar">{chat.title.slice(0, 1)}{chat.otherUserId && onlineUsers.has(chat.otherUserId) && <i className="presence-dot" />}</div><div className="chat-row-content"><div className="chat-row-top"><strong>{chat.title}</strong><time>{chat.time}</time></div><div className="chat-row-bottom"><span>{chat.last}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</div></div>
                     </button>)}
                 </div>
@@ -887,7 +888,7 @@ export default function HomePage({ initialTab = "chats" }: { initialTab?: Tab })
               </section>
               <section className={`conversation-pane ${activeChat ? "show-mobile" : ""}`} style={{ backgroundImage: currentWallpaper.style }}>
                 {activeChat ? <>
-                  <div className="conversation-head"><button className="mobile-back" onClick={() => setActiveChat(null)}><ArrowRight size={19} /></button><div className="chat-avatar small">{activeChat.title.slice(0, 1)}</div><div className="conversation-person"><strong>{activeChat.title}</strong><small>{!online ? "غير متصل · ستُحفظ الرسائل للإرسال لاحقًا" : activeChat.otherUserId ? (onlineUsers.has(activeChat.otherUserId) ? "متصل الآن" : "غير متصل") : "محادثة جماعية"}</small></div><button className="icon-btn"><Phone size={18} /></button><button className="icon-btn"><Video size={19} /></button><button className="icon-btn"><MoreHorizontal size={20} /></button></div>
+                  <div className="conversation-head"><button className="mobile-back" onClick={() => { setActiveChat(null); window.location.href = "/chats"; }}><ArrowRight size={19} /></button><div className="chat-avatar small">{activeChat.title.slice(0, 1)}</div><div className="conversation-person"><strong>{activeChat.title}</strong><small>{!online ? "غير متصل · ستُحفظ الرسائل للإرسال لاحقًا" : activeChat.otherUserId ? (onlineUsers.has(activeChat.otherUserId) ? "متصل الآن" : "غير متصل") : "محادثة جماعية"}</small></div><button className="icon-btn"><Phone size={18} /></button><button className="icon-btn"><Video size={19} /></button><button className="icon-btn"><MoreHorizontal size={20} /></button></div>
                   <div className="message-stream">
                     {messagesForActive.length === 0 && <div className="day-divider"><span>ابدأ المحادثة</span></div>}
                     {messagesForActive.map((message) => <div className={message.senderId === profile?.id ? "message-line own" : "message-line incoming"} key={message.id}><div className="message-bubble">{message.attachmentUrl && message.messageType === "image" && <img className="message-image" src={message.attachmentUrl} alt={message.body || "صورة"} />}{message.attachmentUrl && message.messageType === "video" && <video className="message-video" src={message.attachmentUrl} controls playsInline />}{message.attachmentUrl && message.messageType === "audio" && <audio className="message-audio" src={message.attachmentUrl} controls />}{message.attachmentUrl && message.messageType === "file" && <a className="message-file" href={message.attachmentUrl} target="_blank" rel="noreferrer"><FilePlus2 size={17}/>{message.body}</a>}{(!message.messageType || message.messageType === "text") && message.body}<div className="message-meta">{new Date(message.createdAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}{message.status === "sent" ? <CheckCheck size={13} /> : <Clock3 size={12} />}</div></div></div>)}
