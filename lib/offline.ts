@@ -47,3 +47,8 @@ export function saveCachedChats<T>(userId: string, chats: T[]) {
   all[userId] = chats.slice(0, 100);
   localStorage.setItem(CHATS_KEY, JSON.stringify(all));
 }
+
+export function updateLocalMessage(id: string, patch: Partial<LocalMessage>) {
+  const next = readLocalMessages().map((message) => message.id === id ? { ...message, ...patch } : message);
+  localStorage.setItem(MESSAGE_KEY, JSON.stringify(next));
+}
