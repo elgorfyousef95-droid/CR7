@@ -14,7 +14,7 @@ import { readLocalMessages, saveLocalMessage, type LocalMessage, readSettings, s
 type Screen = "welcome" | "signup" | "login" | "recover" | "app";
 type Tab = "chats" | "status" | "calls" | "contacts" | "ai" | "settings";
 type Profile = { id: string; full_name?: string; username?: string; avatar_path?: string | null; phone?: string };
-type ChatPreview = { id: string; title: string; last: string; time: string; unread: number; avatar?: string | null; type: string };
+type ChatPreview = { id: string; title: string; last: string; time: string; unread: number; avatar?: string | null; type: string; otherUserId?: string };
 type LocalPrefs = { wallpaper: string; theme: "dark" | "light"; notifications: boolean };
 type AppNotification = { id: string; title: string; body: string; created_at: string; is_read: boolean; target_route?: string | null };
 type FriendRequest = { id: string; sender_id: string; receiver_id: string; status: string; created_at: string; otherName: string; otherUsername?: string };
@@ -41,6 +41,7 @@ export default function HomePage() {
   const [online, setOnline] = useState(true);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [chats, setChats] = useState<ChatPreview[]>([]);
+  const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
   const [localMessages, setLocalMessages] = useState<LocalMessage[]>([]);
   const [activeChat, setActiveChat] = useState<ChatPreview | null>(null);
   const [messageText, setMessageText] = useState("");
@@ -108,6 +109,19 @@ export default function HomePage() {
     if (profile && supabase && online) { void loadChats(); void loadNotifications(); }
   }, [profile?.id, online]);
 
+  useEffect(() => {
+    if (!profile || !supabase || !online) { setOnlineUsers(new Set()); return; }
+    const presence = supabase.channel("lelo-presence", { config: { presence: { key: profile.id } } });
+    presence.on("presence", { event: "sync" }, () => {
+      setOnlineUsers(new Set(Object.keys(presence.presenceState())));
+    }).subscribe(async (status) => {
+      if (status === "SUBSCRIBED") {
+        await presence.track({ user_id: profile.id, display_name: profile.full_name || profile.username || "LELO member", online_at: new Date().toISOString() });
+      }
+    });
+    return () => { void presence.untrack(); void supabase.removeChannel(presence); };
+  }, [profile?.id, online]);
+
   async function loadNotifications() {
     if (!supabase || !profile) return;
     const { data } = await supabase.from("notifications").select("id,title,body,created_at,is_read,target_route").eq("user_id", profile.id).order("created_at", { ascending: false }).limit(30);
@@ -168,10 +182,12 @@ export default function HomePage() {
         .eq("conversation_id", conversation.id).is("deleted_at", null)
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
       let chatTitle = conversation.title || "محادثة";
-      if (!conversation.title) {
+      let otherUserId: string | undefined;
+      if (!conversation.title || conversation.conversation_type === "direct") {
         const { data: otherMember } = await supabase.from("conversation_members").select("user_id")
           .eq("conversation_id", conversation.id).neq("user_id", profile.id).limit(1).maybeSingle();
         if (otherMember?.user_id) {
+          otherUserId = otherMember.user_id;
           const { data: otherProfile } = await supabase.from("member_directory").select("full_name,username")
             .eq("id", otherMember.user_id).maybeSingle();
           chatTitle = otherProfile?.full_name || otherProfile?.username || chatTitle;
@@ -181,7 +197,7 @@ export default function HomePage() {
         id: conversation.id, title: chatTitle,
         last: last?.body || "ابدأ المحادثة الآن",
         time: last?.created_at ? new Date(last.created_at).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" }) : "",
-        unread: 0, avatar: conversation.avatar_path, type: conversation.conversation_type,
+        unread: 0, avatar: conversation.avatar_path, type: conversation.conversation_type, otherUserId,
       });
     }
     setChats(previews);
@@ -852,14 +868,14 @@ export default function HomePage() {
                 <div className="chat-list">
                   {filteredChats.length === 0 ? <div className="empty-state"><div className="empty-icon"><MessageCircle size={25} /></div><h3>ابدأ أول محادثة</h3><p>ابحث عن أصدقائك من جهات الاتصال وأرسل لهم رسالة.</p><button className="outline-btn" onClick={() => setTab("contacts")}><UserPlus size={16} /> إضافة جهة اتصال</button></div> :
                     filteredChats.map((chat) => <button className={`chat-row ${activeChat?.id === chat.id ? "chosen" : ""}`} key={chat.id} onClick={() => setActiveChat(chat)}>
-                      <div className="chat-avatar">{chat.title.slice(0, 1)}</div><div className="chat-row-content"><div className="chat-row-top"><strong>{chat.title}</strong><time>{chat.time}</time></div><div className="chat-row-bottom"><span>{chat.last}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</div></div>
+                      <div className="chat-avatar">{chat.title.slice(0, 1)}{chat.otherUserId && onlineUsers.has(chat.otherUserId) && <i className="presence-dot" />}</div><div className="chat-row-content"><div className="chat-row-top"><strong>{chat.title}</strong><time>{chat.time}</time></div><div className="chat-row-bottom"><span>{chat.last}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</div></div>
                     </button>)}
                 </div>
                 <div className="local-hint"><ShieldCheck size={14} /> رسائلك المحلية محفوظة على هذا الجهاز</div>
               </section>
               <section className={`conversation-pane ${activeChat ? "show-mobile" : ""}`} style={{ backgroundImage: currentWallpaper.style }}>
                 {activeChat ? <>
-                  <div className="conversation-head"><button className="mobile-back" onClick={() => setActiveChat(null)}><ArrowRight size={19} /></button><div className="chat-avatar small">{activeChat.title.slice(0, 1)}</div><div className="conversation-person"><strong>{activeChat.title}</strong><small>{online ? "متاح على LELO" : "غير متصل · ستُحفظ الرسائل للإرسال لاحقًا"}</small></div><button className="icon-btn"><Phone size={18} /></button><button className="icon-btn"><Video size={19} /></button><button className="icon-btn"><MoreHorizontal size={20} /></button></div>
+                  <div className="conversation-head"><button className="mobile-back" onClick={() => setActiveChat(null)}><ArrowRight size={19} /></button><div className="chat-avatar small">{activeChat.title.slice(0, 1)}</div><div className="conversation-person"><strong>{activeChat.title}</strong><small>{!online ? "غير متصل · ستُحفظ الرسائل للإرسال لاحقًا" : activeChat.otherUserId ? (onlineUsers.has(activeChat.otherUserId) ? "متصل الآن" : "غير متصل") : "محادثة جماعية"}</small></div><button className="icon-btn"><Phone size={18} /></button><button className="icon-btn"><Video size={19} /></button><button className="icon-btn"><MoreHorizontal size={20} /></button></div>
                   <div className="message-stream">
                     {messagesForActive.length === 0 && <div className="day-divider"><span>ابدأ المحادثة</span></div>}
                     {messagesForActive.map((message) => <div className={message.senderId === profile?.id ? "message-line own" : "message-line incoming"} key={message.id}><div className="message-bubble">{message.attachmentUrl && message.messageType === "image" && <img className="message-image" src={message.attachmentUrl} alt={message.body || "صورة"} />}{message.attachmentUrl && message.messageType === "video" && <video className="message-video" src={message.attachmentUrl} controls playsInline />}{message.attachmentUrl && message.messageType === "audio" && <audio className="message-audio" src={message.attachmentUrl} controls />}{message.attachmentUrl && message.messageType === "file" && <a className="message-file" href={message.attachmentUrl} target="_blank" rel="noreferrer"><FilePlus2 size={17}/>{message.body}</a>}{(!message.messageType || message.messageType === "text") && message.body}<div className="message-meta">{new Date(message.createdAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}{message.status === "sent" ? <CheckCheck size={13} /> : <Clock3 size={12} />}</div></div></div>)}
