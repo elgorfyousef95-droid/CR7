@@ -90,3 +90,18 @@
 .privacy-state.on{color:#8ce6d8}
 .back-link{display:inline-flex;align-items:center;gap:7px;color:#91e8da;text-decoration:none;border:0;background:none;font-size:11px}
 @media(max-width:650px){.chat-layout.single-conversation{height:calc(100svh - 145px)}.chat-layout.single-conversation .conversation-pane{display:flex;position:relative;inset:auto;height:100%}.chat-layout.single-conversation .chat-list-pane{display:none}}
+
+/* Dedicated LELO home dashboard */
+.dashboard-hero{position:relative;overflow:hidden;min-height:285px;border:1px solid rgba(170,220,240,.18);border-radius:25px;padding:32px;background:linear-gradient(90deg,rgba(6,15,28,.94),rgba(8,20,34,.72)),url("https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=1400&q=85") center/cover;box-shadow:0 22px 55px rgba(0,0,0,.18)}
+.dashboard-hero h1{font-size:clamp(27px,4vw,42px);line-height:1.4;margin:12px 0 8px;color:#f1f7ff}
+.dashboard-hero p{font-size:11px;color:#a4b5c9;line-height:1.8}
+.dashboard-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:20px}
+.dashboard-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0 24px}
+.dashboard-stat{display:grid;justify-items:start;gap:7px;padding:16px;border:1px solid var(--line);border-radius:17px;background:rgba(255,255,255,.035);color:#8de8d9;text-align:right}
+.dashboard-stat strong{font-size:21px;color:#f0f6ff}
+.dashboard-stat span{font-size:10px;color:#8798b0}
+.dashboard-page .section-head h2{font-size:18px;margin:4px 0}
+.text-link{border:0;background:none;color:#8de8d9;font-size:10px}
+.dashboard-chat-row{border:1px solid rgba(185,205,235,.08);border-radius:14px;margin-bottom:7px;background:rgba(255,255,255,.02)}
+.dashboard-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:20px}
+@media(max-width:650px){.dashboard-hero{padding:23px 18px;min-height:250px;border-radius:20px}.dashboard-stat-grid{gap:7px}.dashboard-stat{padding:12px}.dashboard-shortcuts{gap:8px}}
