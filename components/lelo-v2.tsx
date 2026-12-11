@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { readLocalMessages, saveLocalMessage, updateLocalMessage, type LocalMessage } from "@/lib/offline";
 import { Home, MessageCircle, RadioTower, Phone, Users, Sparkles, Settings, Bell, UserRound, LogOut, Wifi, WifiOff, ShieldCheck, Search, ArrowLeft, Plus, LockKeyhole, Smartphone, Palette, Moon, Sun, Eye, EyeOff } from "lucide-react";
 
 type Account = { id: string; full_name: string; username: string; avatar_path?: string | null; phone?: string };
@@ -171,12 +172,12 @@ export function LeloDevicesPage() {
 export function LeloConversationPage({ conversationId }: { conversationId: string }) {
   const [profileId,setProfileId]=useState(""); const [title,setTitle]=useState("محادثة"); const [messages,setMessages]=useState<Array<{id:string;sender_id:string;body:string;created_at:string;client_message_id?:string|null}>>([]);
   const [draft,setDraft]=useState(""); const [online,setOnline]=useState(true); const [busy,setBusy]=useState(false); const [error,setError]=useState("");
-  useEffect(()=>{const client=getSupabase();let alive=true;let channel:ReturnType<typeof client.channel>|null=null;const on=()=>setOnline(true),off=()=>setOnline(false);window.addEventListener("online",on);window.addEventListener("offline",off);setOnline(navigator.onLine);
+  useEffect(()=>{const client=getSupabase();let alive=true;let channel:ReturnType<NonNullable<typeof client>["channel"]>|null=null;const on=()=>{setOnline(true);},off=()=>setOnline(false);window.addEventListener("online",on);window.addEventListener("offline",off);setOnline(navigator.onLine);
     void(async()=>{if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session){return;}if(!alive)return;setProfileId(session.user.id);
       const {data:conversation,error:conversationError}=await client.from("conversations").select("id,title,conversation_type").eq("id",conversationId).maybeSingle();if(conversationError||!conversation){if(alive)setError("المحادثة غير متاحة أو ليس لديك صلاحية لفتحها.");return;}
       let display=conversation.title||"محادثة فردية";if(conversation.conversation_type==="direct"){const {data:members}=await client.from("conversation_members").select("user_id").eq("conversation_id",conversationId).neq("user_id",session.user.id).limit(1);const other=members?.[0]?.user_id;if(other){const {data:p}=await client.from("member_directory").select("full_name,username").eq("id",other).maybeSingle();display=p?.full_name||p?.username||display;}}
       if(alive)setTitle(display);
-      const load=async()=>{const {data}=await client.from("messages").select("id,sender_id,body,created_at,client_message_id").eq("conversation_id",conversationId).is("deleted_at",null).order("created_at",{ascending:true}).limit(150);if(alive&&data)setMessages(data as typeof messages);};
+      const load=async()=>{const {data}=await client.from("messages").select("id,sender_id,body,created_at,client_message_id").eq("conversation_id",conversationId).is("deleted_at",null).order("created_at",{ascending:true}).limit(150);const queued=readLocalMessages().filter(x=>x.conversationId===conversationId&&x.status==="queued").map(x=>({id:x.id,sender_id:x.senderId,body:x.body,created_at:x.createdAt,client_message_id:x.id}));if(alive){const remote=(data||[]) as typeof messages;setMessages([...remote,...queued.filter(q=>!remote.some(r=>r.id===q.id||r.client_message_id===q.id))].sort((a,b)=>a.created_at.localeCompare(b.created_at)));}};
       await load();channel=client.channel("lelo-v2-conversation-"+conversationId).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+conversationId},payload=>{const row=payload.new as typeof messages[number];if(alive)setMessages(current=>current.some(x=>x.id===row.id||x.client_message_id===row.client_message_id)?current:[...current,row]);}).subscribe();
     })();
     return()=>{alive=false;window.removeEventListener("online",on);window.removeEventListener("offline",off);if(channel&&client)void client.removeChannel(channel)};
