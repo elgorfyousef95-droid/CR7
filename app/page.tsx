@@ -133,7 +133,8 @@ export default function HomePage() {
   }
 
   async function loadChats() {
-    if (!supabase || !profile) return;
+    if (!profile) return;
+    if (!supabase || !online) { setChats(readCachedChats<ChatPreview>(profile.id)); return; }
     const { data: memberships } = await supabase.from("conversation_members")
       .select("conversation_id,last_read_at,archived_at,pinned_at")
       .eq("user_id", profile.id).is("archived_at", null);
@@ -155,6 +156,7 @@ export default function HomePage() {
       });
     }
     setChats(previews);
+    saveCachedChats(profile.id, previews);
   }
 
   useEffect(() => {
