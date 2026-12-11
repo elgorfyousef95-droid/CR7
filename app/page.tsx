@@ -190,6 +190,23 @@ export default function HomePage() {
     return () => { cancelled = true; void supabase.removeChannel(channel); };
   }, [activeChat?.id, profile?.id, online]);
 
+  useEffect(() => {
+    if (!profile || !supabase || !online) return;
+    const channel = supabase.channel("lelo-notifications-" + profile.id)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: "user_id=eq." + profile.id }, (event) => {
+        const row = event.new as AppNotification;
+        setNotifications((items) => [row, ...items.filter((item) => item.id !== row.id)].slice(0, 40));
+        if (prefs.notifications && "Notification" in window && Notification.permission === "granted") {
+          void navigator.serviceWorker.ready.then((registration) => registration.showNotification(row.title || "LELO CHAT", {
+            body: row.body || "لديك إشعار جديد.",
+            icon: "/icons/icon-192.svg",
+            data: { url: row.target_route || "/" },
+          }));
+        }
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [profile?.id, online, prefs.notifications]);
+
   async function finishAuth(action: "signup" | "signin") {
     setError(""); setNotice("");
     if (!supabase) { setError("إعداد الاتصال بقاعدة البيانات غير مكتمل."); return; }
