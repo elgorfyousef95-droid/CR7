@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Activity, ArrowLeft, Award, Bell, CalendarDays, ChevronLeft, CircleHelp, Coins, Crown, Gamepad2, Gift, Globe2, Home, Layers3, Menu, Play, Search, Settings, Shield, ShoppingBag, Swords, Trophy, Users, Wallet, X, Zap } from "lucide-react";
+import { Activity, ArrowLeft, Award, Bell, CalendarDays, ChevronLeft, CircleHelp, Coins, Crown, Gamepad2, Gift, Globe2, Home, Menu, Play, Search, Settings, Shield, ShoppingBag, Swords, Trophy, Users, Wallet, X, Zap } from "lucide-react";
 
 const nav = [
   { id: "home", label: "الرئيسية", icon: Home },
@@ -25,21 +25,15 @@ export default function HomePage() {
   const [active, setActive] = useState("home");
   const [splash, setSplash] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [orientationHint, setOrientationHint] = useState(false);
 
   useEffect(() => {
     const t = window.setTimeout(() => setSplash(false), 1800);
-    const check = () => setOrientationHint(window.innerHeight > window.innerWidth);
-    check();
-    window.addEventListener("resize", check);
-    return () => { window.clearTimeout(t); window.removeEventListener("resize", check); };
+    return () => window.clearTimeout(t);
   }, []);
 
   async function enterGame() {
     try {
       if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-      const orientation = screen.orientation as ScreenOrientation & { lock?: (value: string) => Promise<void> };
-      if (orientation.lock) await orientation.lock("landscape");
     } catch { /* Orientation locking is browser- and device-dependent. */ }
     setActive("play");
   }
@@ -58,7 +52,6 @@ export default function HomePage() {
   </main>;
 
   return <main className="app-shell">
-    {orientationHint && <div className="rotate-note"><div><Layers3 size={30}/><b>اقلب جهازك للوضع الأفقي</b><span>لتجربة لعب أفضل، أدر الهاتف بالعرض.</span></div></div>}
     <header className="topbar">
       <button className="icon-btn mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="القائمة">{menuOpen ? <X/> : <Menu/>}</button>
       <div className="brand"><span className="brand-mini">CR7</span><div><b>CR7</b><small>FOOTBALL UNIVERSE</small></div></div>
