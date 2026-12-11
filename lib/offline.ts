@@ -5,6 +5,9 @@ export type LocalMessage = {
   body: string;
   createdAt: string;
   status: "queued" | "sent" | "failed";
+  attachmentPath?: string;
+  attachmentUrl?: string;
+  messageType?: "text" | "image" | "video" | "audio" | "file";
 };
 
 const MESSAGE_KEY = "lelo.local.messages.v1";
