@@ -75,3 +75,18 @@
 .conversation-person small{display:flex;align-items:center;gap:6px}
 .conversation-person small:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#718096}
 .conversation-person small:has(+ .online-presence):before{background:#45e3a4}
+
+/* LELO dedicated routes */
+.chat-layout.single-conversation{grid-template-columns:minmax(0,1fr)}
+.chat-layout.single-conversation .chat-list-pane{display:none}
+.chat-layout.single-conversation .conversation-pane{display:flex;min-height:0}
+.settings-profile-button{width:100%;text-align:right;color:inherit;cursor:pointer;justify-content:flex-start}
+.settings-profile-button>svg{margin-right:auto;color:#8ce6d8}
+.privacy-setting{height:auto;min-height:68px;padding:12px 14px}
+.privacy-copy{display:grid;gap:5px;flex:1;min-width:0}
+.privacy-copy b{font-size:11px;color:#dce7f5}
+.privacy-copy small{font-size:9px;color:#8293aa;line-height:1.6}
+.privacy-state{font-size:9px;color:#ff9cac;min-width:35px}
+.privacy-state.on{color:#8ce6d8}
+.back-link{display:inline-flex;align-items:center;gap:7px;color:#91e8da;text-decoration:none;border:0;background:none;font-size:11px}
+@media(max-width:650px){.chat-layout.single-conversation{height:calc(100svh - 145px)}.chat-layout.single-conversation .conversation-pane{display:flex;position:relative;inset:auto;height:100%}.chat-layout.single-conversation .chat-list-pane{display:none}}
