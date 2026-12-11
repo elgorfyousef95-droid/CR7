@@ -154,7 +154,7 @@ export default function HomePage() {
         const { data: otherMember } = await supabase.from("conversation_members").select("user_id")
           .eq("conversation_id", conversation.id).neq("user_id", profile.id).limit(1).maybeSingle();
         if (otherMember?.user_id) {
-          const { data: otherProfile } = await supabase.from("profiles").select("full_name,username")
+          const { data: otherProfile } = await supabase.from("member_directory").select("full_name,username")
             .eq("id", otherMember.user_id).maybeSingle();
           chatTitle = otherProfile?.full_name || otherProfile?.username || chatTitle;
         }
