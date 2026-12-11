@@ -62,6 +62,9 @@ export default function HomePage() {
   const [contactResults, setContactResults] = useState<Profile[]>([]);
   const [contactBusy, setContactBusy] = useState(false);
   const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
+  const [showGroupModal, setShowGroupModal] = useState(false);
+  const [groupName, setGroupName] = useState("");
+  const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [pushState, setPushState] = useState("غير مفعّلة");
@@ -521,6 +524,36 @@ export default function HomePage() {
     else { setNotice("تم رفض طلب الصداقة."); await loadFriendRequests(); }
   }
 
+  async function createGroup() {
+    if (!supabase || !profile) return;
+    const title = groupName.trim();
+    const acceptedFriends = friendRequests.filter((request) => request.status === "accepted");
+    if (title.length < 2) { setError("اكتب اسمًا للمجموعة."); return; }
+    if (!selectedGroupMembers.length) { setError("اختر صديقًا واحدًا على الأقل لإضافته للمجموعة."); return; }
+    if (selectedGroupMembers.some((id) => !acceptedFriends.some((request) => request.sender_id === id || request.receiver_id === id))) {
+      setError("يمكن إضافة الأصدقاء الذين قبلوا طلب الصداقة فقط."); return;
+    }
+    setLoading(true); setError("");
+    try {
+      const { data: created, error: createError } = await supabase.from("conversations")
+        .insert({ conversation_type: "group", title, created_by: profile.id })
+        .select("id,title,conversation_type,avatar_path").single();
+      if (createError || !created) { setError("تعذر إنشاء المجموعة."); return; }
+      const memberIds = [...new Set([profile.id, ...selectedGroupMembers])];
+      const { error: membersError } = await supabase.from("conversation_members").insert(
+        memberIds.map((userId) => ({ conversation_id: created.id, user_id: userId, member_role: "member" })),
+      );
+      if (membersError) { setError("تم إنشاء المجموعة لكن تعذرت إضافة الأعضاء. حاول فتح المجموعة مرة أخرى."); return; }
+      const chat: ChatPreview = { id: created.id, title, last: "تم إنشاء المجموعة", time: "", unread: 0, type: "group" };
+      setChats((items) => [chat, ...items]);
+      saveCachedChats(profile.id, [chat, ...chats]);
+      setActiveChat(chat); setTab("chats");
+      setShowGroupModal(false); setGroupName(""); setSelectedGroupMembers([]);
+      setNotice("تم إنشاء المجموعة بنجاح.");
+    } catch { setError("حدث خطأ أثناء إنشاء المجموعة."); }
+    finally { setLoading(false); }
+  }
+
   async function searchContacts() {
     if (!supabase || !online || contactQuery.trim().length < 3) {
       setError("ابحث باسم مستخدم مكوّن من 3 أحرف على الأقل مع الاتصال بالإنترنت."); return;
@@ -723,7 +756,7 @@ export default function HomePage() {
           {tab === "chats" && (
             <div className="chat-layout">
               <section className={`chat-list-pane ${activeChat ? "hide-mobile" : ""}`}>
-                <div className="section-head"><div><span className="eyebrow">مساحتك اليومية</span><h1>المحادثات</h1></div><button className="round-add" onClick={() => setTab("contacts")}><Plus size={19} /></button></div>
+                <div className="section-head"><div><span className="eyebrow">مساحتك اليومية</span><h1>المحادثات</h1></div><button className="round-add" onClick={() => { setShowGroupModal(true); void loadFriendRequests(); }} aria-label="إنشاء مجموعة"><Plus size={19} /></button></div>
                 <div className="search-box"><Search size={17} /><input value={searchText} onChange={(e) => setSearchText(e.target.value)} placeholder="ابحث في المحادثات..." /><kbd>⌘ K</kbd></div>
                 <div className="filter-row"><button className="selected">الكل</button><button>غير مقروءة</button><button>المفضلة</button></div>
                 <div className="chat-list">
@@ -756,6 +789,7 @@ export default function HomePage() {
           {tab === "settings" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">تحكم في تجربتك</span><h1>الإعدادات</h1></div><Settings size={23}/></div><div className="settings-profile"><div className="user-avatar large">{profile?.full_name?.slice(0,1) || "L"}</div><div><strong>{profile?.full_name}</strong><small>@{profile?.username}</small><small>{profile?.phone}</small></div></div><div className="settings-group"><h3>المظهر والتخصيص</h3><button className="settings-row" onClick={() => setShowWallpaper(!showWallpaper)}><Palette size={19}/><span>خلفية المحادثات</span><ChevronLeft size={17}/></button>{showWallpaper && <div className="wallpaper-grid">{wallpapers.map((wall) => <button key={wall.id} className={prefs.wallpaper === wall.id ? "wallpaper-choice active" : "wallpaper-choice"} style={{ background: wall.style }} onClick={() => updatePrefs({ ...prefs, wallpaper: wall.id })}><span>{wall.label}</span>{prefs.wallpaper === wall.id && <Check size={16}/>}</button>)}</div>}<button className="settings-row" onClick={() => updatePrefs({ ...prefs, theme: prefs.theme === "dark" ? "light" : "dark" })}>{prefs.theme === "dark" ? <Moon size={19}/> : <Sun size={19}/>}<span>المظهر {prefs.theme === "dark" ? "الداكن" : "الفاتح"}</span><ChevronLeft size={17}/></button><button className="settings-row" onClick={() => updatePrefs({ ...prefs, notifications: !prefs.notifications })}><Bell size={19}/><span>الإشعارات الداخلية {prefs.notifications ? "مفعّلة" : "متوقفة محليًا"}</span><ChevronLeft size={17}/></button><button className="settings-row" onClick={() => void enablePushNotifications()}><Smartphone size={19}/><span>الإشعارات الخارجية · {pushState}</span><ChevronLeft size={17}/></button></div><div className="settings-group"><h3>الحساب والخصوصية</h3><button className="settings-row"><ShieldCheck size={19}/><span>الخصوصية والأمان</span><ChevronLeft size={17}/></button><button className="settings-row"><Smartphone size={19}/><span>الأجهزة المرتبطة</span><ChevronLeft size={17}/></button><button className="settings-row"><Archive size={19}/><span>التخزين والبيانات</span><ChevronLeft size={17}/></button></div><button className="logout-btn" onClick={signOut}><LogOut size={18}/> تسجيل الخروج</button></div>}
         </section>
       </div>
+      {showGroupModal && <div className="modal-backdrop" onClick={() => setShowGroupModal(false)}><section className="modal-card" onClick={(event) => event.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">محادثة جماعية</span><h2>إنشاء مجموعة جديدة</h2></div><button className="icon-btn" onClick={() => setShowGroupModal(false)}><X size={18}/></button></div><label className="modal-label">اسم المجموعة<input value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="مثال: أصدقاء الجامعة"/></label><div className="modal-label">اختر الأعضاء</div><div className="group-member-list">{friendRequests.filter((request) => request.status === "accepted").map((request) => { const userId = request.sender_id === profile?.id ? request.receiver_id : request.sender_id; return <label className="group-member-option" key={request.id}><input type="checkbox" checked={selectedGroupMembers.includes(userId)} onChange={(event) => setSelectedGroupMembers((items) => event.target.checked ? [...items, userId] : items.filter((id) => id !== userId))}/><span className="chat-avatar small">{request.otherName.slice(0,1)}</span><span>{request.otherName}</span></label>; })}{friendRequests.filter((request) => request.status === "accepted").length === 0 && <div className="notification-empty">لا يوجد أصدقاء مقبولون بعد. أضف صديقًا أولًا من جهات الاتصال.</div>}</div><button className="primary-btn" onClick={() => void createGroup()} disabled={loading}>{loading ? "جارٍ الإنشاء..." : "إنشاء المجموعة"} <Users size={17}/></button></section></div>}
       <nav className="mobile-nav">
         {([
           ["chats", MessageCircle, "الدردشات"], ["status", RadioTower, "الحالة"], ["calls", Phone, "المكالمات"],
