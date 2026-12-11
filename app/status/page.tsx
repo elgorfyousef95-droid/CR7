@@ -1,5 +1,2 @@
-import HomePage from "@/components/lelo-home-page";
-
-export default function StatusPage() {
-  return <HomePage initialTab="status" />;
-}
+import { LeloStatusPage } from "@/components/lelo-v2";
+export default function StatusPage() { return <LeloStatusPage />; }
