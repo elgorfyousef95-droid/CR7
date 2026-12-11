@@ -22,3 +22,8 @@
 
 ## ملاحظة التنفيذ
 خدمات المكالمات، الإشعارات الخارجية، استرداد كلمة المرور، ومزامنة الرسائل تحتاج إعدادات خادمية واختبارًا مستقلًا. لا تُعد جاهزة لمجرد وجود واجهتها. لا تعدّل قاعدة HANOON أو تنفّذ migrations تلقائيًا من هذا المستودع.
+
+
+## GitHub Pages
+
+The `github-pages` branch is configured for a static export and automatic deployment through GitHub Actions. The hosted build is a static frontend; server-only LELO AI is unavailable on GitHub Pages.
