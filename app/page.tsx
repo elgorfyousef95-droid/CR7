@@ -6,7 +6,7 @@ import {
   Clock3, Compass, FilePlus2, ImagePlus, LockKeyhole, LogOut, Menu, MessageCircle,
   Mic, MoreHorizontal, Paperclip, Phone, Plus, Search, Send, Settings, ShieldCheck,
   Sparkles, Users, Video, X, Wifi, WifiOff, UserPlus, Eye, EyeOff, Palette, Moon,
-  Sun, Smartphone, Archive, Pin, CircleHelp, MessageSquareText, RadioTower
+  Sun, Smartphone, Archive, Pin, CircleHelp, MessageSquareText, RadioTower, Square
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
 import { readLocalMessages, saveLocalMessage, type LocalMessage, readSettings, saveSettings, readCachedChats, saveCachedChats, updateLocalMessage } from "@/lib/offline";
