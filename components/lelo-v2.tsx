@@ -101,16 +101,52 @@ export function LeloHomeDashboard() {
 export function LeloChatsPage() {
   const [items,setItems] = useState<Array<{id:string;title:string;last:string;time:string;type:string}>>([]);
   const [query,setQuery] = useState("");
-  const [loading,setLoading] = useState(true);\n  const router=useRouter();const [friends,setFriends]=useState<Array<{id:string;name:string}>>([]);const [showGroup,setShowGroup]=useState(false);const [groupName,setGroupName]=useState("");const [selected,setSelected]=useState<string[]>([]);const [groupBusy,setGroupBusy]=useState(false);const [groupError,setGroupError]=useState("");
-  useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;const {data:members}=await client.from("conversation_members").select("conversation_id").eq("user_id",session.user.id).is("archived_at",null);const ids=(members||[]).map(x=>x.conversation_id);if(!ids.length){if(alive){setItems([]);setLoading(false)}return;}const {data:conversations}=await client.from("conversations").select("id,title,conversation_type,updated_at").in("id",ids).order("updated_at",{ascending:false});const rows=await Promise.all((conversations||[]).map(async c=>{const {data:m}=await client.from("messages").select("body,created_at").eq("conversation_id",c.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(1).maybeSingle();return{id:c.id,title:c.title||(c.conversation_type==="group"?"مجموعة":"محادثة فردية"),last:m?.body||"ابدأ المحادثة الآن",time:m?.created_at?new Date(m.created_at).toLocaleString("ar-EG",{dateStyle:"short",timeStyle:"short"}):"",type:c.conversation_type}}));if(alive){setItems(rows);setLoading(false)}})();return()=>{alive=false}},[]);
-  useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;const {data:requests}=await client.from("friend_requests").select("sender_id,receiver_id").eq("status","accepted").or("sender_id.eq."+session.user.id+",receiver_id.eq."+session.user.id);const ids=[...new Set((requests||[]).map(r=>r.sender_id===session.user.id?r.receiver_id:r.sender_id))];if(!ids.length)return;const {data:people}=await client.from("member_directory").select("id,full_name,username").in("id",ids);if(alive)setFriends((people||[]).map(p=>({id:p.id,name:p.full_name||p.username||"صديق"}));})();return()=>{alive=false}},[]);
-  async function createGroup(){const client=getSupabase();if(!client)return;const title=groupName.trim();if(title.length<2||!selected.length){setGroupError("اكتب اسم المجموعة واختر صديقًا واحدًا على الأقل.");return;}setGroupBusy(true);setGroupError("");const {data:{session}}=await client.auth.getSession();if(!session){setGroupBusy(false);return;}const {data:created,error}=await client.from("conversations").insert({conversation_type:"group",title,created_by:session.user.id}).select("id").single();if(error||!created){setGroupError("تعذر إنشاء المجموعة.");setGroupBusy(false);return;}const {error:membersError}=await client.from("conversation_members").insert([session.user.id,...selected].map(user_id=>({conversation_id:created.id,user_id,member_role:user_id===session.user.id?"owner":"member"})));if(membersError){setGroupError("تم إنشاء المجموعة لكن تعذرت إضافة كل الأعضاء.");setGroupBusy(false);return;}setGroupBusy(false);setShowGroup(false);router.push("/chat/"+created.id);}
-  const visible=items.filter(x=>x.title.toLowerCase().includes(query.toLowerCase())||x.last.toLowerCase().includes(query.toLowerCase()));
+  const [loading,setLoading] = useState(true);
+  const router=useRouter();
+  const [friends,setFriends]=useState<Array<{id:string;name:string}>>([]);
+  const [showGroup,setShowGroup]=useState(false);
+  const [groupName,setGroupName]=useState("");
+  const [selected,setSelected]=useState<string[]>([]);
+  const [groupBusy,setGroupBusy]=useState(false);
+  const [groupError,setGroupError]=useState("");
+  useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{
+    if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;
+    const {data:members}=await client.from("conversation_members").select("conversation_id").eq("user_id",session.user.id).is("archived_at",null);
+    const ids=(members||[]).map(x=>x.conversation_id);
+    if(!ids.length){if(alive){setItems([]);setLoading(false)}return;}
+    const {data:conversations}=await client.from("conversations").select("id,title,conversation_type,updated_at").in("id",ids).order("updated_at",{ascending:false});
+    const rows=await Promise.all((conversations||[]).map(async conversation=>{
+      const {data:message}=await client.from("messages").select("body,created_at").eq("conversation_id",conversation.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
+      return {id:conversation.id,title:conversation.title||(conversation.conversation_type==="group"?"مجموعة":"محادثة فردية"),last:message?.body||"ابدأ المحادثة الآن",time:message?.created_at?new Date(message.created_at).toLocaleString("ar-EG",{dateStyle:"short",timeStyle:"short"}):"",type:conversation.conversation_type};
+    }));
+    if(alive){setItems(rows);setLoading(false);}
+  })();return()=>{alive=false}},[]);
+  useEffect(()=>{const client=getSupabase();let alive=true;void(async()=>{
+    if(!client)return;const {data:{session}}=await client.auth.getSession();if(!session)return;
+    const {data:requests}=await client.from("friend_requests").select("sender_id,receiver_id").eq("status","accepted").or("sender_id.eq."+session.user.id+",receiver_id.eq."+session.user.id);
+    const ids=[...new Set((requests||[]).map(row=>row.sender_id===session.user.id?row.receiver_id:row.sender_id))];
+    if(!ids.length)return;
+    const {data:people}=await client.from("member_directory").select("id,full_name,username").in("id",ids);
+    if(alive)setFriends((people||[]).map(person=>({id:person.id,name:person.full_name||person.username||"صديق"})));
+  })();return()=>{alive=false}},[]);
+  async function createGroup(){
+    const client=getSupabase();if(!client)return;const title=groupName.trim();
+    if(title.length<2||!selected.length){setGroupError("اكتب اسم المجموعة واختر صديقًا واحدًا على الأقل.");return;}
+    setGroupBusy(true);setGroupError("");
+    const {data:{session}}=await client.auth.getSession();if(!session){setGroupBusy(false);return;}
+    const {data:created,error}=await client.from("conversations").insert({conversation_type:"group",title,created_by:session.user.id}).select("id").single();
+    if(error||!created){setGroupError("تعذر إنشاء المجموعة.");setGroupBusy(false);return;}
+    const {error:membersError}=await client.from("conversation_members").insert([session.user.id,...selected].map(user_id=>({conversation_id:created.id,user_id,member_role:"member"})));
+    if(membersError){setGroupError("تم إنشاء المجموعة لكن تعذرت إضافة الأعضاء. راجع صلاحيات العضوية.");setGroupBusy(false);return;}
+    setGroupBusy(false);setShowGroup(false);setGroupName("");setSelected([]);router.push("/chat/"+created.id);
+  }
+  const visible=items.filter(item=>item.title.toLowerCase().includes(query.toLowerCase())||item.last.toLowerCase().includes(query.toLowerCase()));
   return <LeloShell title="المحادثات" subtitle="محادثاتك الفردية والجماعية في مساحة مستقلة.">
-    <div className="v2-toolbar"><label className="v2-search"><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="ابحث في المحادثات"/></label><div className="v2-chat-actions"><Link href="/contacts" className="v2-primary"><Plus size={17}/> محادثة جديدة</Link><button className="v2-secondary" onClick={()=>setShowGroup(true)}>إنشاء مجموعة</button></div></div>
+    <div className="v2-toolbar"><label className="v2-search"><Search size={18}/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="ابحث في المحادثات"/></label><div className="v2-chat-actions"><Link href="/contacts" className="v2-primary"><Plus size={17}/> محادثة جديدة</Link><button className="v2-secondary" onClick={()=>setShowGroup(true)}>إنشاء مجموعة</button></div></div>
     <section className="v2-panel v2-chat-list"><div className="v2-panel-head"><div><span className="v2-eyebrow">INBOX</span><h2>كل الرسائل</h2></div><span className="v2-count">{items.length} محادثة</span></div>
       {loading?<div className="v2-empty">جارٍ تحميل المحادثات...</div>:visible.length?visible.map(row=><Link href={"/chat/"+row.id} className="v2-chat-row" key={row.id}><span className="v2-chat-avatar">{row.title.slice(0,1)}</span><span className="v2-chat-copy"><b>{row.title}</b><small>{row.last}</small></span><span className="v2-chat-meta"><small>{row.type==="group"?"مجموعة":"فردية"}</small><time>{row.time}</time></span><ArrowLeft size={17}/></Link>):<div className="v2-empty"><MessageCircle size={28}/><b>{query?"لا توجد نتائج مطابقة":"لا توجد محادثات بعد"}</b><span>ابدأ محادثة جديدة من جهات الاتصال.</span><Link href="/contacts" className="v2-secondary">استكشاف الأعضاء</Link></div>}
     </section>
+    {showGroup&&<div className="v2-modal-backdrop" onClick={()=>setShowGroup(false)}><section className="v2-modal" onClick={event=>event.stopPropagation()}><div className="v2-panel-head"><h2>إنشاء مجموعة</h2><button className="v2-secondary" onClick={()=>setShowGroup(false)}>إغلاق</button></div><input value={groupName} onChange={event=>setGroupName(event.target.value)} placeholder="اسم المجموعة"/><div className="v2-friend-select">{friends.map(friend=><label key={friend.id}><input type="checkbox" checked={selected.includes(friend.id)} onChange={event=>setSelected(old=>event.target.checked?[...old,friend.id]:old.filter(id=>id!==friend.id))}/><span>{friend.name}</span></label>)}{!friends.length&&<small>لا يوجد أصدقاء مقبولون بعد.</small>}</div>{groupError&&<div className="v2-notice">{groupError}</div>}<button className="v2-primary" onClick={()=>void createGroup()} disabled={groupBusy}>{groupBusy?"جارٍ الإنشاء...":"إنشاء المجموعة"}</button></section></div>}
   </LeloShell>;
 }
 
