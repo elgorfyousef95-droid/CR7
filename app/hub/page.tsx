@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Activity, ArrowLeft, Award, Bell, CalendarDays, ChevronLeft, CircleHelp, Coins, Crown, Gamepad2, Gift, Globe2, Home, Menu, Play, Search, Settings, Shield, ShoppingBag, Swords, Trophy, Users, Wallet, X, Zap } from "lucide-react";
+import { Activity, ArrowLeft, Award, Bell, CalendarDays, ChevronLeft, CircleHelp, Coins, Crown, Gamepad2, Gift, Globe2, Home, Menu, Package, Play, Search, Settings, Shield, ShoppingBag, Swords, Trophy, Users, Wallet, X, Zap } from "lucide-react";
 
 const nav = [
   { id: "home", label: "الرئيسية", icon: Home },
@@ -9,6 +9,7 @@ const nav = [
   { id: "play", label: "العب الآن", icon: Gamepad2 },
   { id: "club", label: "فريقي", icon: Shield },
   { id: "players", label: "اللاعبون", icon: Users },
+  { id: "packs", label: "باكات اللاعبين", icon: Package },
   { id: "market", label: "سوق الانتقالات", icon: ShoppingBag },
   { id: "competitions", label: "البطولات", icon: Trophy },
   { id: "store", label: "المتجر", icon: Wallet }
@@ -75,7 +76,7 @@ export default function HomePage() {
     <div className="layout">
       <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
         <div className="side-caption">القائمة الرئيسية</div>
-        {nav.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${active === item.id ? "selected" : ""}`} onClick={() => { setActive(item.id); setMenuOpen(false); }}>
+        {nav.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${active === item.id ? "selected" : ""}`} onClick={() => { if (item.id === "packs") { window.location.assign("/packs"); return; } setActive(item.id); setMenuOpen(false); }}>
           <Icon size={18}/><span>{item.label}</span>{item.id === "events" && <i className="nav-dot"/>}
         </button>; })}
         <div className="side-caption second">مسيرتك</div>
@@ -97,6 +98,7 @@ export default function HomePage() {
           <div className="section-heading"><div><span className="eyebrow">YOUR FOOTBALL JOURNEY</span><h2>ابدأ رحلتك</h2></div><button className="text-link" onClick={() => setActive("play")}>كل الأوضاع <ChevronLeft size={16}/></button></div>
           <div className="mode-grid">
             <button className="mode-card mode-match" onClick={enterGame}><div className="mode-icon"><Play size={22}/></div><div><b>مباراة سريعة</b><span>ادخل الملعب وابدأ التحدي</span></div><ChevronLeft/></button>
+            <button className="mode-card mode-squad" onClick={() => window.location.assign("/packs")}><div className="mode-icon"><Package size={22}/></div><div><b>افتح باك لاعبين</b><span>اكتشف نجومًا جددًا</span></div><ChevronLeft/></button>
             <button className="mode-card mode-squad" onClick={() => setActive("club")}><div className="mode-icon"><Shield size={22}/></div><div><b>بناء التشكيلة</b><span>اصنع فريق أحلامك</span></div><ChevronLeft/></button>
             <button className="mode-card mode-tourney" onClick={() => setActive("competitions")}><div className="mode-icon"><Trophy size={22}/></div><div><b>البطولات</b><span>نافس على الكأس</span></div><ChevronLeft/></button>
           </div>
