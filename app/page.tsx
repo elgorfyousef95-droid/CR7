@@ -341,7 +341,8 @@ export default function HomePage() {
       recorder.ondataavailable = (event) => { if (event.data.size > 0) recordedChunksRef.current.push(event.data); };
       recorder.onerror = () => { setRecordingVoice(false); setError("تعذر تسجيل الرسالة الصوتية."); };
       recorder.onstop = () => {
-        const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        const audioType = (recorder.mimeType || "audio/webm").split(";")[0];
+        const blob = new Blob(recordedChunksRef.current, { type: audioType });
         stream.getTracks().forEach((track) => track.stop());
         recordingStreamRef.current = null;
         mediaRecorderRef.current = null;
