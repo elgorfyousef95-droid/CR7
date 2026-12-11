@@ -17,6 +17,7 @@ type Profile = { id: string; full_name?: string; username?: string; avatar_path?
 type ChatPreview = { id: string; title: string; last: string; time: string; unread: number; avatar?: string | null; type: string };
 type LocalPrefs = { wallpaper: string; theme: "dark" | "light"; notifications: boolean };
 type AppNotification = { id: string; title: string; body: string; created_at: string; is_read: boolean; target_route?: string | null };
+type FriendRequest = { id: string; sender_id: string; receiver_id: string; status: string; created_at: string; otherName: string; otherUsername?: string };
 
 const wallpapers = [
   { id: "midnight", label: "منتصف الليل", style: "linear-gradient(145deg,#101c31,#09101d 65%,#172b45)" },
@@ -54,6 +55,7 @@ export default function HomePage() {
   const [contactQuery, setContactQuery] = useState("");
   const [contactResults, setContactResults] = useState<Profile[]>([]);
   const [contactBusy, setContactBusy] = useState(false);
+  const [friendRequests, setFriendRequests] = useState<FriendRequest[]>([]);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
   const [pushState, setPushState] = useState("غير مفعّلة");
@@ -351,6 +353,72 @@ export default function HomePage() {
     } finally { setContactBusy(false); }
   }
 
+  async function loadFriendRequests() {
+    if (!supabase || !profile || !online) return;
+    const { data, error: requestError } = await supabase.from("friend_requests")
+      .select("id,sender_id,receiver_id,status,created_at")
+      .or("sender_id.eq." + profile.id + ",receiver_id.eq." + profile.id)
+      .order("created_at", { ascending: false }).limit(40);
+    if (requestError || !data?.length) { setFriendRequests([]); return; }
+    const otherIds = [...new Set(data.map((row) => row.sender_id === profile.id ? row.receiver_id : row.sender_id))];
+    const { data: people } = await supabase.from("profiles").select("id,full_name,username").in("id", otherIds);
+    const byId = new Map((people || []).map((person) => [person.id, person]));
+    setFriendRequests(data.map((row) => {
+      const other = byId.get(row.sender_id === profile.id ? row.receiver_id : row.sender_id);
+      return { ...row, otherName: other?.full_name || other?.username || "عضو LELO", otherUsername: other?.username };
+    }));
+  }
+
+  async function openDirectConversation(otherUserId: string, otherName: string) {
+    if (!supabase || !profile) return;
+    const directKey = [profile.id, otherUserId].sort().join(":");
+    let conversation: { id: string; title: string | null; conversation_type: string; avatar_path: string | null } | null = null;
+    const { data: existing } = await supabase.from("conversations")
+      .select("id,title,conversation_type,avatar_path").eq("direct_key", directKey).maybeSingle();
+    conversation = existing;
+    if (!conversation) {
+      const { data: created, error: createError } = await supabase.from("conversations")
+        .insert({ conversation_type: "direct", created_by: profile.id, direct_key: directKey })
+        .select("id,title,conversation_type,avatar_path").single();
+      if (createError || !created) { setError("تعذر إنشاء المحادثة. تأكد من قبول طلب الصداقة أولًا."); return; }
+      conversation = created;
+      const { error: membersError } = await supabase.from("conversation_members").insert([
+        { conversation_id: conversation.id, user_id: profile.id, member_role: "member" },
+        { conversation_id: conversation.id, user_id: otherUserId, member_role: "member" },
+      ]);
+      if (membersError) { setError("تم إنشاء المحادثة لكن تعذر إضافة الأعضاء. أعد المحاولة."); return; }
+    }
+    const chat: ChatPreview = {
+      id: conversation.id, title: otherName, last: "ابدأ المحادثة الآن", time: "", unread: 0,
+      avatar: conversation.avatar_path, type: "direct",
+    };
+    setChats((current) => [chat, ...current.filter((item) => item.id !== chat.id)]);
+    saveCachedChats(profile.id, [chat, ...chats.filter((item) => item.id !== chat.id)]);
+    setActiveChat(chat); setTab("chats");
+  }
+
+  async function acceptFriendRequest(request: FriendRequest) {
+    if (!supabase || !profile) return;
+    const { error: acceptError } = await supabase.from("friend_requests")
+      .update({ status: "accepted", updated_at: new Date().toISOString() })
+      .eq("id", request.id).eq("receiver_id", profile.id).eq("status", "pending");
+    if (acceptError) { setError("تعذر قبول طلب الصداقة."); return; }
+    await supabase.from("lames_contacts").upsert({
+      owner_id: profile.id, contact_user_id: request.sender_id, display_name: request.otherName,
+    });
+    await loadFriendRequests();
+    await openDirectConversation(request.sender_id, request.otherName);
+  }
+
+  async function rejectFriendRequest(request: FriendRequest) {
+    if (!supabase || !profile) return;
+    const { error: rejectError } = await supabase.from("friend_requests")
+      .update({ status: "rejected", updated_at: new Date().toISOString() })
+      .eq("id", request.id).eq("receiver_id", profile.id).eq("status", "pending");
+    if (rejectError) setError("تعذر رفض طلب الصداقة.");
+    else { setNotice("تم رفض طلب الصداقة."); await loadFriendRequests(); }
+  }
+
   async function searchContacts() {
     if (!supabase || !online || contactQuery.trim().length < 3) {
       setError("ابحث باسم مستخدم مكوّن من 3 أحرف على الأقل مع الاتصال بالإنترنت."); return;
@@ -365,13 +433,31 @@ export default function HomePage() {
 
   async function addContact(person: Profile) {
     if (!supabase || !profile) return;
-    const { error: addError } = await supabase.from("lames_contacts").upsert({
-      owner_id: profile.id, contact_user_id: person.id,
-      display_name: person.full_name || person.username || "جهة اتصال",
+    const { data: existing } = await supabase.from("friend_requests")
+      .select("id,sender_id,receiver_id,status,created_at")
+      .or("and(sender_id.eq." + profile.id + ",receiver_id.eq." + person.id + "),and(sender_id.eq." + person.id + ",receiver_id.eq." + profile.id + ")")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (existing?.status === "accepted") {
+      await supabase.from("lames_contacts").upsert({ owner_id: profile.id, contact_user_id: person.id, display_name: person.full_name || person.username || "جهة اتصال" });
+      await openDirectConversation(person.id, person.full_name || person.username || "محادثة");
+      return;
+    }
+    if (existing?.status === "pending" && existing.receiver_id === profile.id) {
+      const incoming: FriendRequest = { ...existing, otherName: person.full_name || person.username || "عضو LELO", otherUsername: person.username };
+      await acceptFriendRequest(incoming);
+      return;
+    }
+    if (existing?.status === "pending") {
+      setNotice("طلب الصداقة مُرسل بالفعل، بانتظار موافقة الطرف الآخر.");
+      return;
+    }
+    const { error: requestError } = await supabase.from("friend_requests").insert({
+      sender_id: profile.id, receiver_id: person.id, status: "pending",
     });
-    if (addError) { setError("لم نتمكن من إضافة جهة الاتصال. قد تحتاج إلى إرسال طلب صداقة أولًا."); return; }
-    setNotice("تمت إضافة جهة الاتصال.");
+    if (requestError) { setError("تعذر إرسال طلب الصداقة. حاول مرة أخرى."); return; }
+    setNotice("تم إرسال طلب الصداقة.");
     setContactResults((items) => items.filter((item) => item.id !== person.id));
+    await loadFriendRequests();
   }
 
   async function recoverPassword() {
@@ -560,7 +646,10 @@ export default function HomePage() {
           )}
           {tab === "status" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">لحظاتك اليومية</span><h1>الحالة</h1></div><button className="primary-btn small-btn"><Camera size={17} /> إضافة حالة</button></div><div className="status-hero"><div className="status-ring"><div className="user-avatar">{profile?.full_name?.slice(0,1) || "L"}</div></div><div><strong>حالتي</strong><p>شارك صورة أو فيديو أو نصًا مع جهات اتصالك.</p></div><button className="outline-btn">إضافة تحديث</button></div><div className="feature-grid"><div className="feature-card"><ImagePlus size={23}/><strong>صورة أو فيديو</strong><span>شارك لحظة من يومك</span></div><div className="feature-card"><Palette size={23}/><strong>حالة نصية</strong><span>اكتب ما يدور في بالك</span></div></div><div className="section-subtitle">الحالات الحديثة</div><div className="empty-state compact-empty"><RadioTower size={25}/><p>لا توجد حالات جديدة الآن.</p></div></div>}
           {tab === "calls" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">ابقَ قريبًا</span><h1>المكالمات</h1></div><button className="round-add"><Phone size={18}/></button></div><div className="call-banner"><div><span className="eyebrow">تواصل مباشر</span><h2>صوت وصورة،<br/>بكل بساطة.</h2><p>سجل مكالماتك وابدأ اتصالًا مع جهات اتصالك.</p></div><div className="call-art"><Phone size={36}/><Video size={25}/></div></div><div className="section-subtitle">الأخيرة</div><div className="empty-state compact-empty"><Phone size={25}/><p>لا توجد مكالمات حتى الآن.</p></div><p className="muted-note">المكالمات المباشرة تحتاج تفعيل خدمة الاتصال على الخادم واختبارها.</p></div>}
-          {tab === "contacts" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">دائرة معارفك</span><h1>جهات الاتصال</h1></div><button className="round-add"><UserPlus size={18}/></button></div><button className="sync-contacts-btn" onClick={() => void syncPhoneContacts()} disabled={contactBusy}><Smartphone size={17}/>{contactBusy ? "جارٍ المزامنة..." : "مزامنة جهات الهاتف"}</button><div className="search-box contact-search"><Search size={17}/><input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void searchContacts(); }} placeholder="ابحث باسم المستخدم..." /><button onClick={() => void searchContacts()} disabled={contactBusy}>{contactBusy ? "..." : "بحث"}</button></div><div className="privacy-banner"><ShieldCheck size={18}/><span>تزامن جهات الهاتف لا يتم إلا بعد إذنك. يمكنك الآن البحث باسم المستخدم، وسنضيف مزامنة جهات الهاتف بعد اختبار أذوناتها على جهازك.</span></div><div className="contact-results">{contactResults.map((person) => <div className="contact-row" key={person.id}><div className="chat-avatar">{(person.full_name || person.username || "L").slice(0,1)}</div><div><strong>{person.full_name || person.username}</strong><small>@{person.username}</small></div><button className="outline-btn" onClick={() => void addContact(person)}><UserPlus size={15}/> إضافة</button></div>)}</div>{contactResults.length === 0 && <div className="empty-state compact-empty"><Users size={25}/><p>ابحث عن أصدقائك على LELO لإضافتهم.</p></div>}</div>}
+          {tab === "contacts" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">دائرة معارفك</span><h1>جهات الاتصال</h1></div><button className="round-add"><UserPlus size={18}/></button></div><button className="sync-contacts-btn" onClick={() => void syncPhoneContacts()} disabled={contactBusy}><Smartphone size={17}/>{contactBusy ? "جارٍ المزامنة..." : "مزامنة جهات الهاتف"}</button><div className="search-box contact-search"><Search size={17}/><input value={contactQuery} onChange={(e) => setContactQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void searchContacts(); }} placeholder="ابحث باسم المستخدم..." /><button onClick={() => void searchContacts()} disabled={contactBusy}>{contactBusy ? "..." : "بحث"}</button></div><div className="privacy-banner"><ShieldCheck size={18}/><span>تزامن جهات الهاتف لا يتم إلا بعد إذنك. يمكنك الآن البحث باسم المستخدم، وسنضيف مزامنة جهات الهاتف بعد اختبار أذوناتها على جهازك.</span></div><div className="friend-requests">
+              {friendRequests.filter((request) => request.receiver_id === profile?.id && request.status === "pending").length > 0 && <><div className="section-subtitle">طلبات صداقة واردة</div>{friendRequests.filter((request) => request.receiver_id === profile?.id && request.status === "pending").map((request) => <div className="contact-row" key={request.id}><div className="chat-avatar">{request.otherName.slice(0,1)}</div><div><strong>{request.otherName}</strong><small>@{request.otherUsername || "lelo_member"}</small></div><button className="outline-btn" onClick={() => void acceptFriendRequest(request)}><Check size={15}/> قبول</button><button className="icon-btn" onClick={() => void rejectFriendRequest(request)} aria-label="رفض الطلب"><X size={16}/></button></div>)}</>}
+              {friendRequests.filter((request) => request.sender_id === profile?.id && request.status === "pending").length > 0 && <><div className="section-subtitle">طلبات مرسلة</div>{friendRequests.filter((request) => request.sender_id === profile?.id && request.status === "pending").map((request) => <div className="contact-row" key={request.id}><div className="chat-avatar">{request.otherName.slice(0,1)}</div><div><strong>{request.otherName}</strong><small>بانتظار الموافقة</small></div><span className="request-pending">قيد الانتظار</span></div>)}</>}
+            </div><div className="contact-results">{contactResults.map((person) => <div className="contact-row" key={person.id}><div className="chat-avatar">{(person.full_name || person.username || "L").slice(0,1)}</div><div><strong>{person.full_name || person.username}</strong><small>@{person.username}</small></div><button className="outline-btn" onClick={() => void addContact(person)}><UserPlus size={15}/> إضافة</button></div>)}</div>{contactResults.length === 0 && <div className="empty-state compact-empty"><Users size={25}/><p>ابحث عن أصدقائك على LELO لإضافتهم.</p></div>}</div>}
           {tab === "ai" && <div className="content-page ai-page"><div className="ai-heading"><div className="ai-orb"><Sparkles size={27}/></div><span className="eyebrow">مساعدك الذكي</span><h1>LELO AI</h1><p>اسأل، خطط، اكتب، وتعلّم. مساعدك داخل LELO CHAT.</p></div><div className="ai-suggestions"><button onClick={() => setAiPrompt("ساعدني أكتب رسالة لطيفة لصديق.")}>كتابة رسالة</button><button onClick={() => setAiPrompt("لخّص لي هذا الموضوع بطريقة بسيطة.")}>تلخيص موضوع</button><button onClick={() => setAiPrompt("اقترح أفكارًا لتنظيم يومي.")}>تنظيم يومي</button></div><div className="ai-response">{aiAnswer ? <p>{aiAnswer}</p> : <div><Sparkles size={23}/><strong>كيف أقدر أساعدك اليوم؟</strong><span>اكتب سؤالك في الأسفل لبدء محادثة جديدة.</span></div>}</div><div className="ai-composer"><input value={aiPrompt} onChange={(e) => setAiPrompt(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void askLeloAI(); }} placeholder="اسأل LELO AI..." /><button className="send-btn" onClick={() => void askLeloAI()} disabled={aiBusy || !aiPrompt.trim()}>{aiBusy ? <span className="spinner"/> : <Send size={18}/>}</button></div><p className="muted-note">يتطلب الرد الذكي اتصال الإنترنت وإعداد مفاتيح الخدمة على الخادم. لا يتم عرض مفاتيح الربط داخل التطبيق.</p></div>}
           {tab === "settings" && <div className="content-page"><div className="section-head"><div><span className="eyebrow">تحكم في تجربتك</span><h1>الإعدادات</h1></div><Settings size={23}/></div><div className="settings-profile"><div className="user-avatar large">{profile?.full_name?.slice(0,1) || "L"}</div><div><strong>{profile?.full_name}</strong><small>@{profile?.username}</small><small>{profile?.phone}</small></div></div><div className="settings-group"><h3>المظهر والتخصيص</h3><button className="settings-row" onClick={() => setShowWallpaper(!showWallpaper)}><Palette size={19}/><span>خلفية المحادثات</span><ChevronLeft size={17}/></button>{showWallpaper && <div className="wallpaper-grid">{wallpapers.map((wall) => <button key={wall.id} className={prefs.wallpaper === wall.id ? "wallpaper-choice active" : "wallpaper-choice"} style={{ background: wall.style }} onClick={() => updatePrefs({ ...prefs, wallpaper: wall.id })}><span>{wall.label}</span>{prefs.wallpaper === wall.id && <Check size={16}/>}</button>)}</div>}<button className="settings-row" onClick={() => updatePrefs({ ...prefs, theme: prefs.theme === "dark" ? "light" : "dark" })}>{prefs.theme === "dark" ? <Moon size={19}/> : <Sun size={19}/>}<span>المظهر {prefs.theme === "dark" ? "الداكن" : "الفاتح"}</span><ChevronLeft size={17}/></button><button className="settings-row" onClick={() => updatePrefs({ ...prefs, notifications: !prefs.notifications })}><Bell size={19}/><span>الإشعارات الداخلية {prefs.notifications ? "مفعّلة" : "متوقفة محليًا"}</span><ChevronLeft size={17}/></button><button className="settings-row" onClick={() => void enablePushNotifications()}><Smartphone size={19}/><span>الإشعارات الخارجية · {pushState}</span><ChevronLeft size={17}/></button></div><div className="settings-group"><h3>الحساب والخصوصية</h3><button className="settings-row"><ShieldCheck size={19}/><span>الخصوصية والأمان</span><ChevronLeft size={17}/></button><button className="settings-row"><Smartphone size={19}/><span>الأجهزة المرتبطة</span><ChevronLeft size={17}/></button><button className="settings-row"><Archive size={19}/><span>التخزين والبيانات</span><ChevronLeft size={17}/></button></div><button className="logout-btn" onClick={signOut}><LogOut size={18}/> تسجيل الخروج</button></div>}
         </section>
