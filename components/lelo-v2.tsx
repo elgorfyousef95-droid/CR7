@@ -82,6 +82,8 @@ export function LeloHomeDashboard() {
       const { count: contactCount } = await client.from("lames_contacts").select("contact_user_id",{count:"exact",head:true}).eq("owner_id",session.user.id);
       const { count: unreadCount } = await client.from("notifications").select("id",{count:"exact",head:true}).eq("user_id",session.user.id).eq("is_read",false);
       const rows = await Promise.all((conversations || []).map(async c => {
+        let title=c.title || (c.conversation_type==="group"?"مجموعة":"محادثة جديدة");
+        if(!c.title&&c.conversation_type==="direct"){const {data:member}=await client.from("conversation_members").select("user_id").eq("conversation_id",c.id).neq("user_id",session.user.id).limit(1).maybeSingle();if(member){const {data:person}=await client.from("member_directory").select("full_name,username").eq("id",member.user_id).maybeSingle();title=person?.full_name||person?.username||title;}}
         const {data:m}=await client.from("messages").select("body,created_at").eq("conversation_id",c.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
         return {id:c.id,title,last:m?.body || "ابدأ المحادثة",time:m?.created_at ? new Date(m.created_at).toLocaleTimeString("ar-EG",{hour:"2-digit",minute:"2-digit"}) : ""};
       }));
@@ -117,6 +119,8 @@ export function LeloChatsPage() {
     if(!ids.length){if(alive){setItems([]);setLoading(false)}return;}
     const {data:conversations}=await client.from("conversations").select("id,title,conversation_type,updated_at").in("id",ids).order("updated_at",{ascending:false});
     const rows=await Promise.all((conversations||[]).map(async conversation=>{
+      let title=conversation.title||(conversation.conversation_type==="group"?"مجموعة":"محادثة فردية");
+      if(!conversation.title&&conversation.conversation_type==="direct"){const {data:member}=await client.from("conversation_members").select("user_id").eq("conversation_id",conversation.id).neq("user_id",session.user.id).limit(1).maybeSingle();if(member){const {data:person}=await client.from("member_directory").select("full_name,username").eq("id",member.user_id).maybeSingle();title=person?.full_name||person?.username||title;}}
       const {data:message}=await client.from("messages").select("body,created_at").eq("conversation_id",conversation.id).is("deleted_at",null).order("created_at",{ascending:false}).limit(1).maybeSingle();
       return {id:conversation.id,title,last:message?.body||"ابدأ المحادثة الآن",time:message?.created_at?new Date(message.created_at).toLocaleString("ar-EG",{dateStyle:"short",timeStyle:"short"}):"",type:conversation.conversation_type};
     }));
