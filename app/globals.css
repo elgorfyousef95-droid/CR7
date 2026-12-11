@@ -105,3 +105,24 @@
 .dashboard-chat-row{border:1px solid rgba(185,205,235,.08);border-radius:14px;margin-bottom:7px;background:rgba(255,255,255,.02)}
 .dashboard-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:20px}
 @media(max-width:650px){.dashboard-hero{padding:23px 18px;min-height:250px;border-radius:20px}.dashboard-stat-grid{gap:7px}.dashboard-stat{padding:12px}.dashboard-shortcuts{gap:8px}}
+
+
+/* LELO cinematic five-second intro */
+.lelo-splash{min-height:100svh;position:relative;overflow:hidden;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 44%,#19394a 0%,#101d34 36%,#080d18 76%);color:#f5fbff}
+.lelo-splash:before{content:"";position:absolute;inset:0;z-index:-2;background:linear-gradient(135deg,rgba(104,233,211,.08),transparent 40%,rgba(131,145,255,.09)),url("https://images.unsplash.com/photo-1519608487953-e999c86e7455?auto=format&fit=crop&w=1600&q=80") center/cover;opacity:.16}
+.lelo-splash:after{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at center,transparent 0%,rgba(4,8,16,.55) 72%,#060a12 100%)}
+.splash-glow{position:absolute;border-radius:50%;filter:blur(65px);pointer-events:none;animation:splash-float 5s ease-in-out infinite alternate}
+.splash-glow-a{width:260px;height:260px;background:rgba(74,211,198,.18);top:12%;left:-90px}
+.splash-glow-b{width:300px;height:300px;background:rgba(112,124,255,.2);bottom:7%;right:-120px;animation-delay:-2s}
+.splash-emblem{width:118px;height:118px;display:grid;place-items:center;border-radius:38px;background:linear-gradient(145deg,rgba(135,241,222,.18),rgba(126,145,255,.12));border:1px solid rgba(190,240,255,.28);box-shadow:0 20px 80px rgba(53,188,187,.18),inset 0 1px rgba(255,255,255,.2);animation:splash-in .9s cubic-bezier(.2,.8,.2,1) both}
+.splash-emblem svg{width:88px;height:88px;filter:drop-shadow(0 8px 20px rgba(115,230,220,.18))}
+.splash-wordmark{font-size:34px;letter-spacing:5px;font-weight:900;margin-top:25px;text-shadow:0 6px 30px rgba(0,0,0,.3)}
+.splash-wordmark span{color:#91eadb;font-weight:600}
+.lelo-splash p{color:#bdc9dc;font-size:13px;letter-spacing:.4px;margin:7px 0 30px}
+.splash-loader{height:3px;width:112px;background:rgba(255,255,255,.12);border-radius:10px;overflow:hidden}
+.splash-loader i{display:block;width:35%;height:100%;border-radius:10px;background:linear-gradient(90deg,#78e4d4,#9caaff);animation:splash-load 5s linear forwards}
+.lelo-splash small{position:absolute;bottom:34px;color:#7789a5;font-size:10px;letter-spacing:1px}
+@keyframes splash-load{from{width:0}to{width:100%}}
+@keyframes splash-in{from{opacity:0;transform:translateY(18px) scale(.88)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes splash-float{from{transform:translate3d(0,-12px,0) scale(.92)}to{transform:translate3d(12px,16px,0) scale(1.08)}}
+@media(prefers-reduced-motion:reduce){.splash-emblem,.splash-glow,.splash-loader i{animation:none}}
