@@ -182,6 +182,7 @@ export function LeloConversationPage({ conversationId }: { conversationId: strin
     })();
     return()=>{alive=false;window.removeEventListener("online",on);window.removeEventListener("offline",off);if(channel&&client)void client.removeChannel(channel)};
   },[conversationId]);
+  useEffect(()=>{if(!online||!profileId)return;const client=getSupabase();if(!client)return;void(async()=>{const queued=readLocalMessages().filter(x=>x.conversationId===conversationId&&x.senderId===profileId&&x.status==="queued");for(const item of queued){const {error}=await client.from("messages").insert({conversation_id:conversationId,sender_id:profileId,body:item.body,message_type:item.messageType||"text",client_message_id:item.id});if(!error||error.code==="23505"){updateLocalMessage(item.id,{status:"sent"});setMessages(old=>old.map(row=>row.id===item.id?{...row,client_message_id:item.id}:row));}}})();},[online,profileId,conversationId]);
   async function send(){const body=draft.trim();if(!body||!profileId||busy)return;const client=getSupabase();if(!client)return;setBusy(true);setError("");setDraft("");const localId=crypto.randomUUID();const now=new Date().toISOString();const local={id:localId,sender_id:profileId,body,created_at:now,client_message_id:localId};setMessages(old=>[...old,local]);
     if(!navigator.onLine){setError("تم حفظ الرسالة على الشاشة مؤقتًا. ستحتاج مزامنة عند عودة الاتصال.");setBusy(false);return;}
     const {error:sendError}=await client.from("messages").insert({conversation_id:conversationId,sender_id:profileId,body,message_type:"text",client_message_id:localId});
@@ -194,4 +195,11 @@ export function LeloConversationPage({ conversationId }: { conversationId: strin
       {error&&<div className="v2-notice">{error}</div>}<div className="v2-compose"><input value={draft} onChange={e=>setDraft(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")void send()}} placeholder="اكتب رسالة..." /><button className="v2-primary" onClick={()=>void send()} disabled={!draft.trim()||busy}>{busy?"إرسال...":"إرسال"}</button></div>
     </section>
   </LeloShell>;
+}
+
+
+export function LeloAIPage() {
+ const [prompt,setPrompt]=useState("");const [answer,setAnswer]=useState("");const [busy,setBusy]=useState(false);const [error,setError]=useState("");
+ async function ask(){const question=prompt.trim();if(!question||busy)return;setBusy(true);setError("");setAnswer("");try{const response=await fetch("/api/ai",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt:question})});const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر الحصول على رد الآن.");setAnswer(data.answer||data.text||"لم يصل رد من الخدمة.");}catch(e){setError(e instanceof Error?e.message:"تعذر الاتصال بمساعد LELO AI.");}finally{setBusy(false);}}
+ return <LeloShell title="LELO AI" subtitle="مساعدك الذكي داخل مساحة LELO."><section className="v2-ai-hero"><span className="v2-ai-orb"><Sparkles size={34}/></span><span className="v2-eyebrow">YOUR SMART ASSISTANT</span><h2>اسأل، اكتب، وتعلّم.</h2><p>اكتب سؤالك وسأحاول مساعدتك من خلال خدمة الذكاء الاصطناعي المرتبطة بالخادم.</p></section><section className="v2-panel"><div className="v2-ai-suggestions">{["ساعدني أكتب رسالة واضحة","اشرح لي موضوعًا بطريقة بسيطة","اقترح خطة لتنظيم يومي"].map(x=><button key={x} className="v2-secondary" onClick={()=>setPrompt(x)}>{x}</button>)}</div><label className="v2-ai-input"><textarea value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="اكتب سؤالك هنا..." rows={4}/></label><button className="v2-primary" onClick={()=>void ask()} disabled={busy||!prompt.trim()}>{busy?"جارٍ التفكير...":"إرسال السؤال"} <Sparkles size={16}/></button>{error&&<div className="v2-notice">{error}</div>}{answer&&<div className="v2-ai-answer"><b>رد LELO AI</b><p>{answer}</p></div>}</section></LeloShell>;
 }
