@@ -285,7 +285,13 @@ export default function HomePage() {
   }, [profile?.id, online, prefs.notifications]);
 
   useEffect(() => {
-    if (tab === "contacts" && profile && online) void loadFriendRequests();
+    if (tab !== "contacts" || !profile || !supabase || !online) return;
+    void loadFriendRequests();
+    const channel = supabase.channel("lelo-friend-requests-" + profile.id)
+      .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, () => {
+        void loadFriendRequests();
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
   }, [tab, profile?.id, online]);
 
   useEffect(() => {
