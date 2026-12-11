@@ -10,7 +10,7 @@ import {
   Sun, Smartphone, Archive, Pin, CircleHelp, MessageSquareText, RadioTower
 } from "lucide-react";
 import { getSupabase } from "@/lib/supabase";
-import { readLocalMessages, saveLocalMessage, type LocalMessage, readSettings, saveSettings } from "@/lib/offline";
+import { readLocalMessages, saveLocalMessage, type LocalMessage, readSettings, saveSettings, readCachedChats, saveCachedChats } from "@/lib/offline";
 
 type Screen = "welcome" | "signup" | "login" | "recover" | "app";
 type Tab = "chats" | "status" | "calls" | "contacts" | "ai" | "settings";
