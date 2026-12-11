@@ -48,3 +48,6 @@
 .intro-ball span{position:absolute;inset:0;border-radius:50%;background:linear-gradient(120deg,transparent 28%,#ffffff35 43%,transparent 58%);z-index:2}
 @keyframes footballSpin{from{rotate:0deg}to{rotate:360deg}}
 @media(max-width:760px){.intro-ball{right:-28px;top:39%;width:clamp(150px,45vw,250px);opacity:.55}.intro-center{padding-top:24vh;padding-bottom:7vh}.intro-vignette{background:linear-gradient(90deg,rgba(3,8,11,.8),rgba(3,8,11,.38)),linear-gradient(0deg,rgba(2,7,9,.96),transparent 38%,rgba(2,7,9,.48))}}
+
+.login-success{font-size:11px;line-height:1.8;color:#b8e7a7;background:rgba(95,180,90,.09);border:1px solid rgba(140,220,130,.28);padding:10px 12px;border-radius:6px;margin:-5px 0 15px}
+.login-mode-switch{display:flex;justify-content:center;align-items:center;gap:7px;margin:17px 0 4px;font-size:11px;color:#8d9b93}.login-mode-switch button{border:0;background:none;color:#d7ff75;font:700 11px 'Cairo';padding:3px}
