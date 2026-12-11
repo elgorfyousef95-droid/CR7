@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowRight, Bell, Camera, Check, CheckCheck, ChevronLeft, CircleUserRound,
+  ArrowLeft, ArrowRight, Bell, Camera, Check, CheckCheck, ChevronLeft, CircleUserRound, Home,
   Clock3, Compass, FilePlus2, ImagePlus, LockKeyhole, LogOut, Menu, MessageCircle,
   Mic, MoreHorizontal, Paperclip, Phone, Plus, Search, Send, Settings, ShieldCheck,
   Sparkles, Users, Video, X, Wifi, WifiOff, UserPlus, Eye, EyeOff, Palette, Moon,
@@ -12,7 +12,7 @@ import { getSupabase } from "@/lib/supabase";
 import { readLocalMessages, saveLocalMessage, type LocalMessage, readSettings, saveSettings, readCachedChats, saveCachedChats, updateLocalMessage } from "@/lib/offline";
 
 type Screen = "welcome" | "signup" | "login" | "recover" | "app";
-type Tab = "chats" | "status" | "calls" | "contacts" | "ai" | "settings";
+type Tab = "home" | "chats" | "status" | "calls" | "contacts" | "ai" | "settings";
 type Profile = { id: string; full_name?: string; username?: string; avatar_path?: string | null; phone?: string };
 type ChatPreview = { id: string; title: string; last: string; time: string; unread: number; avatar?: string | null; type: string; otherUserId?: string };
 type LocalPrefs = { wallpaper: string; theme: "dark" | "light"; notifications: boolean };
@@ -30,7 +30,7 @@ const wallpapers = [
 
 const emptyPrefs: LocalPrefs = { wallpaper: "midnight", theme: "dark", notifications: true };
 
-export default function HomePage({ initialTab = "chats", initialConversationId }: { initialTab?: Tab; initialConversationId?: string }) {
+export default function HomePage({ initialTab = "home", initialConversationId }: { initialTab?: Tab; initialConversationId?: string }) {
   const [screen, setScreen] = useState<Screen>("welcome");
   const [tab, setTab] = useState<Tab>(initialTab);
   const [step, setStep] = useState(0);
@@ -261,7 +261,7 @@ export default function HomePage({ initialTab = "chats", initialConversationId }
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const requestedTab = params.get("tab");
-    if (requestedTab && ["chats", "status", "calls", "contacts", "ai", "settings"].includes(requestedTab)) setTab(requestedTab as Tab);
+    if (requestedTab && ["home", "chats", "status", "calls", "contacts", "ai", "settings"].includes(requestedTab)) setTab(requestedTab as Tab);
     if (initialConversationId && chats.length) { const match = chats.find((chat) => chat.id === initialConversationId); if (match) { setTab("chats"); setActiveChat(match); } }
     if (params.get("show_notifications") === "1") setShowNotifications(true);
     const conversationId = params.get("conversation_id");
@@ -866,7 +866,7 @@ export default function HomePage({ initialTab = "chats", initialConversationId }
           <div className="nav-user"><div className="user-avatar">{profile?.full_name?.slice(0, 1) || "L"}</div><div><strong>{profile?.full_name || "مستخدم LELO"}</strong><small>@{profile?.username || "lelo_member"}</small></div></div>
           <nav>
             {([
-              ["chats", MessageCircle, "المحادثات"], ["status", RadioTower, "الحالة"], ["calls", Phone, "المكالمات"],
+              ["home", Home, "الرئيسية"], ["chats", MessageCircle, "المحادثات"], ["status", RadioTower, "الحالة"], ["calls", Phone, "المكالمات"],
               ["contacts", Users, "جهات الاتصال"], ["ai", Sparkles, "LELO AI"], ["settings", Settings, "الإعدادات"],
             ] as const).map(([key, Icon, label]) => <button key={key} className={tab === key ? "active" : ""} onClick={() => { setTab(key); setActiveChat(null); window.location.href = "/" + key; }}><Icon size={19} /><span>{label}</span>{key === "chats" && localMessages.filter((m) => m.status === "queued").length > 0 && <i className="nav-count">{localMessages.filter((m) => m.status === "queued").length}</i>}</button>)}
           </nav>
@@ -875,6 +875,7 @@ export default function HomePage({ initialTab = "chats", initialConversationId }
         <section className="workspace">
           {notice && <div className="toast"><Check size={16} />{notice}<button onClick={() => setNotice("")}><X size={15} /></button></div>}
           {error && <div className="toast error-toast">{error}<button onClick={() => setError("")}><X size={15} /></button></div>}
+          {tab === "home" && <div className="content-page dashboard-page"><div className="dashboard-hero"><span className="eyebrow">مساحتك الخاصة على LELO</span><h1>أهلًا {profile?.full_name || "بك"}،<br/>خلّي تواصلك أقرب.</h1><p>كل محادثاتك وأصدقاؤك وحالاتك في مكان واحد.</p><div className="dashboard-actions"><button className="primary-btn" onClick={() => { window.location.href = "/chats"; }}>افتح المحادثات <ArrowLeft size={17}/></button><button className="secondary-btn compact" onClick={() => { window.location.href = "/contacts"; }}>اكتشف الأصدقاء</button></div></div><div className="dashboard-stat-grid"><button className="dashboard-stat" onClick={() => { window.location.href = "/chats"; }}><MessageCircle size={20}/><strong>{chats.length}</strong><span>محادثاتك</span></button><button className="dashboard-stat" onClick={() => { window.location.href = "/status"; }}><RadioTower size={20}/><strong>{stories.length}</strong><span>حالات متاحة</span></button><button className="dashboard-stat" onClick={() => { window.location.href = "/contacts"; }}><Users size={20}/><strong>{friendRequests.filter((r) => r.status === "accepted").length}</strong><span>اتصالات</span></button></div><div className="section-head"><div><span className="eyebrow">ابقَ على تواصل</span><h2>آخر المحادثات</h2></div><button className="text-link" onClick={() => { window.location.href = "/chats"; }}>عرض الكل</button></div>{chats.slice(0,4).map((chat)=><button className="chat-row dashboard-chat-row" key={chat.id} onClick={()=>{window.location.href="/chat/"+chat.id;}}><div className="chat-avatar">{chat.title.slice(0,1)}</div><div className="chat-row-content"><div className="chat-row-top"><strong>{chat.title}</strong><time>{chat.time}</time></div><div className="chat-row-bottom"><span>{chat.last}</span></div></div></button>)}{chats.length===0&&<div className="empty-state compact-empty"><MessageCircle size={24}/><p>لسه مفيش محادثات. ابدأ بإضافة أصدقائك.</p><button className="outline-btn" onClick={()=>{window.location.href="/contacts";}}>إضافة جهة اتصال</button></div>}<div className="dashboard-shortcuts"><button className="feature-card" onClick={()=>{window.location.href="/status";}}><RadioTower size={20}/><strong>حالات الأصدقاء</strong><span>شاهد وشارك لحظاتك</span></button><button className="feature-card" onClick={()=>{window.location.href="/settings";}}><Settings size={20}/><strong>تخصيص حسابك</strong><span>المظهر والخصوصية</span></button></div></div>}
           {tab === "chats" && (
             <div className={`chat-layout ${initialConversationId ? "single-conversation" : ""}`}>
               <section className={`chat-list-pane ${activeChat ? "hide-mobile" : ""}`}>
@@ -916,7 +917,7 @@ export default function HomePage({ initialTab = "chats", initialConversationId }
       {showGroupModal && <div className="modal-backdrop" onClick={() => setShowGroupModal(false)}><section className="modal-card" onClick={(event) => event.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">محادثة جماعية</span><h2>إنشاء مجموعة جديدة</h2></div><button className="icon-btn" onClick={() => setShowGroupModal(false)}><X size={18}/></button></div><label className="modal-label">اسم المجموعة<input value={groupName} onChange={(event) => setGroupName(event.target.value)} placeholder="مثال: أصدقاء الجامعة"/></label><div className="modal-label">اختر الأعضاء</div><div className="group-member-list">{friendRequests.filter((request) => request.status === "accepted").map((request) => { const userId = request.sender_id === profile?.id ? request.receiver_id : request.sender_id; return <label className="group-member-option" key={request.id}><input type="checkbox" checked={selectedGroupMembers.includes(userId)} onChange={(event) => setSelectedGroupMembers((items) => event.target.checked ? [...items, userId] : items.filter((id) => id !== userId))}/><span className="chat-avatar small">{request.otherName.slice(0,1)}</span><span>{request.otherName}</span></label>; })}{friendRequests.filter((request) => request.status === "accepted").length === 0 && <div className="notification-empty">لا يوجد أصدقاء مقبولون بعد. أضف صديقًا أولًا من جهات الاتصال.</div>}</div><button className="primary-btn" onClick={() => void createGroup()} disabled={loading}>{loading ? "جارٍ الإنشاء..." : "إنشاء المجموعة"} <Users size={17}/></button></section></div>}
       <nav className="mobile-nav">
         {([
-          ["chats", MessageCircle, "الدردشات"], ["status", RadioTower, "الحالة"], ["calls", Phone, "المكالمات"],
+          ["home", Home, "الرئيسية"], ["chats", MessageCircle, "الدردشات"], ["status", RadioTower, "الحالة"], ["calls", Phone, "المكالمات"],
           ["contacts", Users, "الأصدقاء"], ["ai", Sparkles, "LELO AI"],
         ] as const).map(([key, Icon, label]) => <button key={key} className={tab === key ? "active" : ""} onClick={() => { setTab(key); setActiveChat(null); window.location.href = "/" + key; }}><Icon size={19}/><span>{label}</span></button>)}
       </nav>
