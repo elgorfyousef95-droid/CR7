@@ -44,8 +44,16 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = new URL(event.notification.data?.url || "/", self.location.origin);
-  if (target.origin !== self.location.origin) return;
+  const raw = event.notification.data?.url || "/";
+  const parsed = new URL(raw, self.location.origin);
+  if (parsed.origin !== self.location.origin) return;
+  let route = parsed.pathname + parsed.search + parsed.hash;
+  if (parsed.pathname.endsWith("/chat.html")) route = "/?tab=chats" + (parsed.search ? "&" + parsed.search.slice(1) : "");
+  else if (parsed.pathname.endsWith("/notifications.html")) route = "/?show_notifications=1";
+  else if (parsed.pathname.endsWith("/members.html") || parsed.pathname.endsWith("/member.html")) route = "/?tab=contacts" + parsed.search;
+  else if (parsed.pathname.endsWith("/live.html")) route = "/?tab=calls";
+  else if (!parsed.pathname.startsWith("/")) route = "/";
+  const target = new URL(route, self.location.origin);
   event.waitUntil((async () => {
     const windows = await clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const client of windows) {
