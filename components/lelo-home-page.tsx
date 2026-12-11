@@ -55,6 +55,9 @@ export default function HomePage({ initialTab = "home", initialConversationId }:
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchText, setSearchText] = useState("");
   const [signup, setSignup] = useState({ fullName: "", username: "", phone: "", password: "", confirm: "", recovery: "" });
+  const [signupAvatarFile, setSignupAvatarFile] = useState<File | null>(null);
+  const [signupAvatarPreview, setSignupAvatarPreview] = useState("");
+  const signupAvatarInputRef = useRef<HTMLInputElement>(null);
   const [login, setLogin] = useState({ phone: "", password: "" });
   const [recovery, setRecovery] = useState({ phone: "", code: "", password: "", confirm: "" });
   const [aiPrompt, setAiPrompt] = useState("");
@@ -350,6 +353,7 @@ export default function HomePage({ initialTab = "home", initialConversationId }:
       if (signup.password.length < 8) { setError("كلمة المرور يجب أن تكون 8 أحرف على الأقل."); return; }
       if (signup.password !== signup.confirm) { setError("كلمتا المرور غير متطابقتين."); return; }
       if (signup.recovery.trim().length < 8) { setError("اختر رمز استرداد سريًا من 8 أحرف على الأقل."); return; }
+      if (signupAvatarFile && (!signupAvatarFile.type.startsWith("image/") || signupAvatarFile.size > 5 * 1024 * 1024)) { setError("اختر صورة بصيغة مدعومة وبحجم لا يتجاوز 5 ميجابايت."); return; }
     } else {
       if (!login.phone.trim() || !login.password) { setError("اكتب رقم الهاتف وكلمة المرور."); return; }
     }
@@ -369,13 +373,24 @@ export default function HomePage({ initialTab = "home", initialConversationId }:
       });
       if (sessionError) { setError("تم التحقق من الحساب لكن تعذر فتح الجلسة. حاول مرة أخرى."); return; }
       const userId = data.user?.id || data.session.user?.id;
+      let avatarPath: string | null = null;
+      let avatarNotice = "";
+      if (action === "signup" && signupAvatarFile) {
+        const extension = signupAvatarFile.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg";
+        const storagePath = `${userId}/${crypto.randomUUID()}.${extension}`;
+        const { error: avatarUploadError } = await supabase.storage.from("avatars").upload(storagePath, signupAvatarFile, { contentType: signupAvatarFile.type, upsert: true });
+        if (avatarUploadError) avatarNotice = " تم إنشاء الحساب، لكن تعذر رفع صورة البروفايل؛ يمكنك إضافتها لاحقًا من ملفك الشخصي.";
+        else avatarPath = supabase.storage.from("avatars").getPublicUrl(storagePath).data.publicUrl;
+      }
       const account: Profile = {
         id: userId, full_name: action === "signup" ? signup.fullName : (data.user?.username || login.phone),
         username: action === "signup" ? signup.username : data.user?.username,
         phone: action === "signup" ? signup.phone : login.phone,
+        avatar_path: action === "signup" ? avatarPath : null,
       };
       if (action === "signup") {
-        await supabase.from("profiles").update({ full_name: signup.fullName, nickname: signup.fullName, username: signup.username }).eq("id", userId);
+        const { data: saved } = await supabase.from("profiles").update({ full_name: signup.fullName, nickname: signup.fullName, username: signup.username, avatar_path: avatarPath }).eq("id", userId).select("avatar_path").maybeSingle();
+        if (saved?.avatar_path) account.avatar_path = saved.avatar_path;
       } else {
         const { data: p } = await supabase.from("profiles").select("id,full_name,username,avatar_path").eq("id", userId).maybeSingle();
         if (p) Object.assign(account, p);
@@ -383,8 +398,11 @@ export default function HomePage({ initialTab = "home", initialConversationId }:
       localStorage.setItem("lelo.profile", JSON.stringify(account));
       localStorage.setItem("lelo.onboarded", "1");
       setProfile(account); setScreen("app"); setTab("chats"); router.replace("/chats");
-      setNotice(action === "signup" ? "تم إنشاء حسابك بنجاح." : "مرحبًا بعودتك.");
-      if (action === "signup") setSignup({ fullName: "", username: "", phone: "", password: "", confirm: "", recovery: "" });
+      setNotice(action === "signup" ? "تم إنشاء حسابك بنجاح." + avatarNotice : "مرحبًا بعودتك.");
+      if (action === "signup") {
+        setSignup({ fullName: "", username: "", phone: "", password: "", confirm: "", recovery: "" });
+        setSignupAvatarFile(null); setSignupAvatarPreview("");
+      }
     } catch {
       setError("تعذر الاتصال بالخادم. يمكنك فتح التطبيق واستخدام البيانات المحفوظة دون اتصال.");
     } finally { setLoading(false); }
@@ -846,6 +864,18 @@ export default function HomePage({ initialTab = "home", initialConversationId }:
             <div className="form-heading"><span className="step-tag">إنشاء حساب · {step + 1} من 3</span><h2>{["ابدأ بهويتك","بيانات الدخول","حماية حسابك"][step]}</h2><p>{["عرّفنا بنفسك حتى يجدك أصدقاؤك بسهولة.","اختر بيانات دخول بسيطة وآمنة.","أنشئ رمزًا سريًا لاستخدامه عند استعادة الحساب."][step]}</p></div>
             <div className="step-track"><i style={{ width: `${(step + 1) * 33.333}%` }} /></div>
             {step === 0 && <div className="field-stack">
+              <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 8 }}>
+                <input ref={signupAvatarInputRef} type="file" accept="image/*" hidden onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  if (!file.type.startsWith("image/") || file.size > 5 * 1024 * 1024) { setError("اختر صورة بصيغة مدعومة وبحجم لا يتجاوز 5 ميجابايت."); event.target.value = ""; return; }
+                  setSignupAvatarFile(file); setSignupAvatarPreview(URL.createObjectURL(file)); setError("");
+                }} />
+                <button type="button" onClick={() => signupAvatarInputRef.current?.click()} aria-label="اختيار صورة البروفايل" style={{ width: 82, height: 82, borderRadius: "50%", border: "1px solid rgba(255,255,255,.22)", background: "rgba(255,255,255,.07)", overflow: "hidden", display: "grid", placeItems: "center", color: "white", flexShrink: 0, padding: 0 }}>
+                  {signupAvatarPreview ? <img src={signupAvatarPreview} alt="معاينة صورة البروفايل" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Camera size={25} />}
+                </button>
+                <div style={{ textAlign: "right" }}><strong style={{ display: "block" }}>صورة البروفايل</strong><span style={{ display: "block", color: "var(--muted)", fontSize: 12, marginTop: 4 }}>{signupAvatarFile ? signupAvatarFile.name : "اختياري · صورة حتى 5 ميجابايت"}</span><button type="button" className="forgot-link" onClick={() => signupAvatarInputRef.current?.click()} style={{ marginTop: 5 }}>اختيار صورة</button>{signupAvatarFile && <button type="button" className="forgot-link" onClick={() => { setSignupAvatarFile(null); setSignupAvatarPreview(""); if (signupAvatarInputRef.current) signupAvatarInputRef.current.value = ""; }}>إزالة الصورة</button>}</div>
+              </div>
               <label>الاسم الكامل<input value={signup.fullName} onChange={(e) => setSignup({ ...signup, fullName: e.target.value })} placeholder="اكتب اسمك" autoComplete="name" /></label>
               <label>اسم المستخدم<input value={signup.username} onChange={(e) => setSignup({ ...signup, username: e.target.value })} placeholder="مثال: lelo_user" dir="ltr" autoComplete="username" /></label>
               <label>رقم الهاتف<input value={signup.phone} onChange={(e) => setSignup({ ...signup, phone: e.target.value })} placeholder="01012345678" dir="ltr" inputMode="tel" autoComplete="tel" /></label>
@@ -912,12 +942,12 @@ export default function HomePage({ initialTab = "home", initialConversationId }:
         <div className="top-actions">
           <span className={`connection-pill ${online ? "is-online" : "is-offline"}`}>{online ? <Wifi size={13} /> : <WifiOff size={13} />}{online ? "متصل" : "أوفلاين"}</span>
           <div className="notification-wrap"><button className="icon-btn" aria-label="الإشعارات" onClick={() => { setShowNotifications(!showNotifications); void loadNotifications(); }}><Bell size={19} />{notifications.some((item) => !item.is_read) && <i className="notify-dot" />}</button>{showNotifications && <div className="notification-popover"><div className="notification-title"><strong>الإشعارات</strong><button onClick={() => setShowNotifications(false)}><X size={15}/></button></div>{notifications.length ? notifications.map((item) => <button className={item.is_read ? "notification-item" : "notification-item unread"} key={item.id} onClick={() => void markNotificationRead(item)}><strong>{item.title}</strong><span>{item.body}</span><time>{new Date(item.created_at).toLocaleString("ar-EG",{dateStyle:"short",timeStyle:"short"})}</time></button>) : <div className="notification-empty">لا توجد إشعارات جديدة.</div>}</div>}</div>
-          <button className="avatar-btn" onClick={() => { router.push("/profile"); }}>{profile?.full_name?.slice(0, 1) || "L"}</button>
+          <button className="avatar-btn" onClick={() => { router.push("/profile"); }}>{profile?.avatar_path ? <img src={profile.avatar_path} alt="صورة الحساب" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /> : (profile?.full_name?.slice(0, 1) || "L")}</button>
         </div>
       </header>
       <div className="app-body">
         <aside className="side-nav">
-          <div className="nav-user"><div className="user-avatar">{profile?.full_name?.slice(0, 1) || "L"}</div><div><strong>{profile?.full_name || "مستخدم LELO"}</strong><small>@{profile?.username || "lelo_member"}</small></div></div>
+          <div className="nav-user"><div className="user-avatar">{profile?.avatar_path ? <img src={profile.avatar_path} alt="صورة الحساب" style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: "50%" }} /> : (profile?.full_name?.slice(0, 1) || "L")}</div><div><strong>{profile?.full_name || "مستخدم LELO"}</strong><small>@{profile?.username || "lelo_member"}</small></div></div>
           <nav>
             {([
               ["home", Home, "الرئيسية"], ["chats", MessageCircle, "المحادثات"], ["status", RadioTower, "الحالة"], ["calls", Phone, "المكالمات"],
