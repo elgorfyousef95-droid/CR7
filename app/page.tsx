@@ -44,6 +44,10 @@ export default function HomePage() {
   const [activeChat, setActiveChat] = useState<ChatPreview | null>(null);
   const [messageText, setMessageText] = useState("");
   const [attachmentBusy, setAttachmentBusy] = useState(false);
+  const [recordingVoice, setRecordingVoice] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<BlobPart[]>([]);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchText, setSearchText] = useState("");
   const [signup, setSignup] = useState({ fullName: "", username: "", phone: "", password: "", confirm: "", recovery: "" });
@@ -315,6 +319,41 @@ export default function HomePage() {
       } else {
         setNotice("رسالتك محفوظة على الجهاز، وسنحاول إرسالها عند استقرار الاتصال.");
       }
+    }
+  }
+
+  async function toggleVoiceRecording() {
+    if (recordingVoice && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setRecordingVoice(false);
+      return;
+    }
+    if (!activeChat || !online || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError("تسجيل الرسائل الصوتية يحتاج متصفحًا يدعم الميكروفون واتصالًا بالإنترنت.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordingStreamRef.current = stream;
+      recordedChunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      recorder.ondataavailable = (event) => { if (event.data.size > 0) recordedChunksRef.current.push(event.data); };
+      recorder.onerror = () => { setRecordingVoice(false); setError("تعذر تسجيل الرسالة الصوتية."); };
+      recorder.onstop = () => {
+        const blob = new Blob(recordedChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        stream.getTracks().forEach((track) => track.stop());
+        recordingStreamRef.current = null;
+        mediaRecorderRef.current = null;
+        if (blob.size > 0) {
+          const file = new File([blob], "voice-message.webm", { type: blob.type || "audio/webm" });
+          void sendAttachment(file);
+        }
+      };
+      recorder.start();
+      setRecordingVoice(true);
+    } catch {
+      setError("لم تسمح بالوصول إلى الميكروفون. راجع أذونات التطبيق.");
     }
   }
 
@@ -701,7 +740,7 @@ export default function HomePage() {
                     {messagesForActive.length === 0 && <div className="day-divider"><span>ابدأ المحادثة</span></div>}
                     {messagesForActive.map((message) => <div className={message.senderId === profile?.id ? "message-line own" : "message-line incoming"} key={message.id}><div className="message-bubble">{message.attachmentUrl && message.messageType === "image" && <img className="message-image" src={message.attachmentUrl} alt={message.body || "صورة"} />}{message.attachmentUrl && message.messageType === "video" && <video className="message-video" src={message.attachmentUrl} controls playsInline />}{message.attachmentUrl && message.messageType === "audio" && <audio className="message-audio" src={message.attachmentUrl} controls />}{message.attachmentUrl && message.messageType === "file" && <a className="message-file" href={message.attachmentUrl} target="_blank" rel="noreferrer"><FilePlus2 size={17}/>{message.body}</a>}{(!message.messageType || message.messageType === "text") && message.body}<div className="message-meta">{new Date(message.createdAt).toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })}{message.status === "sent" ? <CheckCheck size={13} /> : <Clock3 size={12} />}</div></div></div>)}
                   </div>
-                  <div className="composer"><input ref={fileInputRef} type="file" hidden accept="image/*,video/mp4,video/webm,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { const file = event.target.files?.[0]; if (file) void sendAttachment(file); event.target.value = ""; }} /><button className="icon-btn" onClick={() => fileInputRef.current?.click()} disabled={!online || attachmentBusy} aria-label="إرفاق ملف"><Paperclip size={18} /></button><input value={messageText} onChange={(e) => setMessageText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void sendMessage(); }} placeholder="اكتب رسالتك..." /><button className="send-btn" onClick={() => void sendMessage()} disabled={!messageText.trim()}><Send size={18} /></button></div>
+                  <div className="composer"><input ref={fileInputRef} type="file" hidden accept="image/*,video/mp4,video/webm,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.txt" onChange={(event) => { const file = event.target.files?.[0]; if (file) void sendAttachment(file); event.target.value = ""; }} /><button className="icon-btn" onClick={() => fileInputRef.current?.click()} disabled={!online || attachmentBusy} aria-label="إرفاق ملف"><Paperclip size={18} /></button><button className={recordingVoice ? "recording-btn" : "icon-btn"} onClick={() => void toggleVoiceRecording()} disabled={!online || attachmentBusy} aria-label={recordingVoice ? "إيقاف التسجيل" : "تسجيل رسالة صوتية"}>{recordingVoice ? <Square size={16}/> : <Mic size={18}/>}</button><input value={messageText} onChange={(e) => setMessageText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void sendMessage(); }} placeholder="اكتب رسالتك..." /><button className="send-btn" onClick={() => void sendMessage()} disabled={!messageText.trim()}><Send size={18} /></button></div>
                 </> : <div className="conversation-empty"><div className="large-brand"><MessageCircle size={42} /></div><h2>مرحبًا بك في LELO CHAT</h2><p>اختر محادثة من القائمة أو ابدأ تواصلًا جديدًا مع أصدقائك.</p><div className="encryption-caption"><LockKeyhole size={14} /> مساحة تواصل خاصة بك</div></div>}
               </section>
             </div>
