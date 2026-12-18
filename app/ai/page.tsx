@@ -1,5 +1,2 @@
-import HomePage from "@/components/lelo-home-page";
-
-export default function AiPage() {
-  return <HomePage initialTab="ai" />;
-}
+import { LeloAIPage } from "@/components/lelo-v2";
+export default function AIPage() { return <LeloAIPage />; }

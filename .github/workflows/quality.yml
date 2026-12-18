@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - rebuild/crcv-clean-start
+      - rebuild/lelo-v2
   pull_request:
     branches:
       - rebuild/crcv-clean-start

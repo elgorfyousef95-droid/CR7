@@ -1,5 +1,2 @@
-import LeloHomePage from "@/components/lelo-home-page";
-
-export default function HomeDashboardPage() {
-  return <LeloHomePage initialTab="home" />;
-}
+import { LeloHomeDashboard } from "@/components/lelo-v2";
+export default function HomeDashboardPage() { return <LeloHomeDashboard />; }
