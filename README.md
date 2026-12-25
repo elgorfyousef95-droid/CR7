@@ -1,21 +1,30 @@
-# CR7 — Football Universe
+# ELGOKER — Tech Universe
 
-A new original football game universe inspired by modern football video games.
+منصة تعليمية تقنية تجمع الأمن السيبراني والبرمجة والإلكترونيات والذكاء الاصطناعي والتحديات والمكتبة والمجتمع.
 
-## Product direction
-- Cinematic intro and responsive landscape-first game shell.
-- Player collection, squads, events, transfer market, competitions, store and progression.
-- Original visual identity and original game assets; no copied FIFA/EA licensed content.
-- Next.js App Router frontend, Vercel hosting, and a separate Supabase backend planned.
+## الحالة الحالية
+هذه هي واجهة الإصدار الأول (Foundation UI): شاشة افتتاحية مدتها خمس ثوانٍ، لوحة رئيسية، تنقل بين الأقسام، مسارات تعليمية، نموذج اختبار تفاعلي، مكتبة ومجتمع وصفحة ملف شخصي وإعدادات ونماذج حسابات.
 
-## Development
+## التشغيل
 ```bash
 npm install
 npm run dev
 ```
 
-## Current foundation
-The first UI foundation includes a cinematic entry screen, responsive Arabic RTL dashboard, section navigation, player spotlight cards, player hub, and PWA manifest configured for landscape display. Game simulation, real player/team data, accounts, multiplayer, and database-backed economy are subsequent implementation phases.
+## البناء
+```bash
+npm run build
+```
 
-## Device behavior
-The app disables browser zoom through its viewport configuration and requests landscape orientation for installed PWA use. Browsers may ignore orientation locks unless the app is installed or fullscreen and the device permits it.
+## مراحل التوصيل المطلوبة قبل الإطلاق العام
+1. تفعيل مشروع Supabase مخصص للمنصة أو إنشاء مشروع جديد مع عدم المساس بالمشاريع القديمة.
+2. إعداد المصادقة الآمنة وملفات المستخدمين وسياسات RLS.
+3. إضافة جداول المسارات والدروس والتقدم والاختبارات والإنجازات.
+4. إضافة تخزين خاص للصور وملفات PDF وسياسات الوصول.
+5. توصيل المجتمع والإشعارات والإدارة.
+6. اختبارات البناء والأمان وتجربة الهاتف قبل ترقية النشر إلى Production.
+
+**مهم:** نماذج تسجيل الدخول الحالية واجهات أولية فقط ولا تحفظ كلمات المرور ولا تنشئ حسابات فعلية. لا تُدخل بيانات حساسة حتى يتم تفعيل Supabase. لا توجد قاعدة بيانات قديمة جرى تعديلها أو حذفها ضمن هذا الإصدار.
+
+## السلامة
+تُنفذ تدريبات الأمن السيبراني داخل مختبرات تعليمية معزولة ومصرح بها فقط.

@@ -2,11 +2,11 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "CR7 | Football Universe",
-  description: "عالم كرة القدم — كوّن فريقك، نافس، واصنع تاريخك.",
-  applicationName: "CR7",
+  title: "ELGOKER | Tech Universe",
+  description: "منصة ELGOKER للتعلم في الأمن السيبراني والبرمجة والإلكترونيات والذكاء الاصطناعي.",
+  applicationName: "ELGOKER",
   manifest: "/manifest.json",
-  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "CR7" }
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "ELGOKER" }
 };
 
 export const viewport: Viewport = {
@@ -15,7 +15,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#07100f"
+  themeColor: "#080b12"
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

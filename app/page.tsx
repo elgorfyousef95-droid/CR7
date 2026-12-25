@@ -1,113 +1,102 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Activity, ArrowLeft, Award, Bell, CalendarDays, ChevronLeft, CircleHelp, Coins, Crown, Gamepad2, Gift, Globe2, Home, Layers3, Menu, Play, Search, Settings, Shield, ShoppingBag, Swords, Trophy, Users, Wallet, X, Zap } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Activity, ArrowLeft, Award, BookOpen, BrainCircuit, ChevronLeft, Code2,
+  Cpu, FileText, Flame, Gamepad2, GraduationCap, Home, Layers3, LockKeyhole,
+  Menu, MessageSquare, Search, Settings, Shield, ShieldCheck, Sparkles,
+  Target, Trophy, UserRound, Users, X, Zap, LogIn, Eye, EyeOff, CircuitBoard,
+  Globe, Terminal, Database, Rocket, Bell, Star, Clock3, CheckCircle2
+} from "lucide-react";
 
-const nav = [
-  { id: "home", label: "الرئيسية", icon: Home },
-  { id: "events", label: "الأحداث", icon: CalendarDays },
-  { id: "play", label: "العب الآن", icon: Gamepad2 },
-  { id: "club", label: "فريقي", icon: Shield },
-  { id: "players", label: "اللاعبون", icon: Users },
-  { id: "market", label: "سوق الانتقالات", icon: ShoppingBag },
-  { id: "competitions", label: "البطولات", icon: Trophy },
-  { id: "store", label: "المتجر", icon: Wallet }
+type Section = "home" | "cyber" | "programming" | "electronics" | "ai" | "challenges" | "library" | "community" | "profile" | "settings" | "login" | "signup";
+
+const nav: { id: Section; label: string; icon: typeof Home; group: string }[] = [
+  { id: "home", label: "الرئيسية", icon: Home, group: "المساحة الشخصية" },
+  { id: "cyber", label: "الأمن السيبراني", icon: ShieldCheck, group: "الأكاديميات" },
+  { id: "programming", label: "البرمجة والتطوير", icon: Code2, group: "الأكاديميات" },
+  { id: "electronics", label: "الإلكترونيات", icon: Cpu, group: "الأكاديميات" },
+  { id: "ai", label: "الذكاء الاصطناعي", icon: BrainCircuit, group: "الأكاديميات" },
+  { id: "challenges", label: "التحديات والمسابقات", icon: Trophy, group: "المنافسة" },
+  { id: "library", label: "المكتبة الرقمية", icon: BookOpen, group: "المصادر" },
+  { id: "community", label: "المجتمع التقني", icon: Users, group: "التواصل" },
+  { id: "profile", label: "ملفي الشخصي", icon: UserRound, group: "الحساب" },
+  { id: "settings", label: "الإعدادات", icon: Settings, group: "الحساب" },
 ];
 
-const players = [
-  { name: "المهاجم الذهبي", pos: "ST", rating: 92, country: "BR", color: "gold", stats: "سرعة 94 · تسديد 93" },
-  { name: "صانع الألعاب", pos: "CAM", rating: 90, country: "FR", color: "blue", stats: "تمرير 95 · رؤية 92" },
-  { name: "قلب الدفاع", pos: "CB", rating: 89, country: "NL", color: "purple", stats: "دفاع 91 · قوة 90" },
-  { name: "الجناح السريع", pos: "RW", rating: 91, country: "PT", color: "red", stats: "سرعة 96 · مراوغة 92" }
+const courses = [
+  { title: "أساسيات الأمن السيبراني", category: "cyber", level: "مبتدئ", lessons: 18, progress: 35, icon: Shield, tone: "green", desc: "افهم التهديدات الرقمية ومبادئ حماية الأنظمة والشبكات." },
+  { title: "اختبار الاختراق الأخلاقي", category: "cyber", level: "متوسط", lessons: 24, progress: 0, icon: Terminal, tone: "purple", desc: "تعلّم منهجية الاختبار داخل مختبرات قانونية معزولة." },
+  { title: "Python من الصفر", category: "programming", level: "مبتدئ", lessons: 22, progress: 62, icon: Code2, tone: "blue", desc: "ابدأ البرمجة واكتب أدواتك ومشاريعك الأولى." },
+  { title: "تطوير الويب الحديث", category: "programming", level: "متوسط", lessons: 30, progress: 12, icon: Globe, tone: "cyan", desc: "HTML وCSS وJavaScript وبناء تطبيقات تفاعلية." },
+  { title: "الإلكترونيات العملية", category: "electronics", level: "مبتدئ", lessons: 16, progress: 0, icon: CircuitBoard, tone: "orange", desc: "افهم الدوائر والمكونات والقياس والتوصيل الآمن." },
+  { title: "Arduino وESP32", category: "electronics", level: "متوسط", lessons: 20, progress: 0, icon: Cpu, tone: "pink", desc: "حوّل أفكارك إلى نماذج وأجهزة متصلة." },
+  { title: "مدخل إلى الذكاء الاصطناعي", category: "ai", level: "مبتدئ", lessons: 14, progress: 0, icon: BrainCircuit, tone: "purple", desc: "تعرف على تعلم الآلة والبيانات والنماذج." },
+  { title: "بناء تطبيقات بالذكاء الاصطناعي", category: "ai", level: "متقدم", lessons: 19, progress: 0, icon: Sparkles, tone: "blue", desc: "صمّم تجارب ذكية مسؤولة وقابلة للتوسع." },
 ];
+
+const challenges = [
+  { title: "بوابة الشبكة", type: "تحليل شبكات", level: "مبتدئ", xp: 120, time: "15 دقيقة", status: "متاح" },
+  { title: "لغز الشيفرة", type: "برمجة Python", level: "متوسط", xp: 250, time: "25 دقيقة", status: "متاح" },
+  { title: "مختبر الويب الآمن", type: "أمن تطبيقات", level: "متقدم", xp: 400, time: "40 دقيقة", status: "قريبًا" },
+];
+
+function Splash({ done }: { done: () => void }) {
+  useEffect(() => { const t = window.setTimeout(done, 5000); return () => window.clearTimeout(t); }, [done]);
+  return <div className="splash"><div className="splash-grid" /><div className="splash-core"><div className="brand-mark large"><ShieldCheck size={38} /></div><div className="eyebrow">THE NEXT GENERATION TECH HUB</div><h1>ELGOKER<span>.</span></h1><p>اعرف أكثر. ابنِ أقوى. احمِ العالم الرقمي.</p><div className="loader"><i /></div><small>INITIALIZING YOUR UNIVERSE</small></div><div className="splash-bottom">CYBERSECURITY · CODE · ELECTRONICS · AI</div></div>;
+}
 
 export default function HomePage() {
-  const [active, setActive] = useState("home");
-  const [splash, setSplash] = useState(true);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [orientationHint, setOrientationHint] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [section, setSection] = useState<Section>("home");
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("all");
+  const [activeQuiz, setActiveQuiz] = useState(false);
+  const [quizAnswer, setQuizAnswer] = useState("");
+  const [showPass, setShowPass] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [profileName, setProfileName] = useState("زائر ELGOKER");
+  const filtered = useMemo(() => courses.filter(c => (category === "all" || c.category === category) && (c.title + c.desc).toLowerCase().includes(query.toLowerCase())), [category, query]);
 
-  useEffect(() => {
-    const t = window.setTimeout(() => setSplash(false), 1800);
-    const check = () => setOrientationHint(window.innerHeight > window.innerWidth);
-    check();
-    window.addEventListener("resize", check);
-    return () => { window.clearTimeout(t); window.removeEventListener("resize", check); };
-  }, []);
+  const go = (id: Section) => { setSection(id); setMobileMenu(false); setQuery(""); if (typeof window !== "undefined") window.history.replaceState(null, "", "#" + id); };
+  useEffect(() => { const hash = window.location.hash.slice(1) as Section; if (nav.some(n => n.id === hash) || hash === "signup" || hash === "login") setSection(hash); }, []);
+  if (!ready) return <Splash done={() => setReady(true)} />;
 
-  async function enterGame() {
-    try {
-      if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
-      const orientation = screen.orientation as ScreenOrientation & { lock?: (value: string) => Promise<void> };
-      if (orientation.lock) await orientation.lock("landscape");
-    } catch { /* Orientation locking is browser- and device-dependent. */ }
-    setActive("play");
-  }
-
-  if (splash) return <main className="splash">
-    <div className="splash-glow" />
-    <div className="splash-content">
-      <div className="brand-mark">CR<span>7</span></div>
-      <div className="splash-kicker">THE NEXT GENERATION OF FOOTBALL</div>
-      <h1>اصنع <em>أسطورتك</em></h1>
-      <p>عالم كرة القدم يبدأ من هنا</p>
-      <div className="loader"><i /></div>
-      <small>جاري تجهيز الملعب...</small>
-    </div>
-    <div className="splash-bottom">FOOTBALL UNIVERSE <span>•</span> EST. 2026</div>
-  </main>;
+  const current = nav.find(n => n.id === section);
+  const title = current?.label ?? (section === "signup" ? "إنشاء حساب" : "تسجيل الدخول");
+  const courseCard = (c: typeof courses[number]) => { const Icon = c.icon; return <article className="course-card" key={c.title}><div className={"course-icon " + c.tone}><Icon size={21}/></div><div className="course-meta"><span>{c.level}</span><span>{c.lessons} درس</span></div><h3>{c.title}</h3><p>{c.desc}</p><div className="progress-line"><i style={{width: c.progress + "%"}} /></div><div className="course-foot"><small>{c.progress ? "تقدمك " + c.progress + "%" : "ابدأ رحلتك"}</small><button className="text-btn" onClick={() => setNotice("سيتم فتح محتوى الدورة بعد ربط نظام الدروس وقاعدة البيانات.")}>استكشف <ChevronLeft size={15}/></button></div></article>; };
 
   return <main className="app-shell">
-    {orientationHint && <div className="rotate-note"><div><Layers3 size={30}/><b>اقلب جهازك للوضع الأفقي</b><span>لتجربة لعب أفضل، أدر الهاتف بالعرض.</span></div></div>}
-    <header className="topbar">
-      <button className="icon-btn mobile-menu" onClick={() => setMenuOpen(!menuOpen)} aria-label="القائمة">{menuOpen ? <X/> : <Menu/>}</button>
-      <div className="brand"><span className="brand-mini">CR7</span><div><b>CR7</b><small>FOOTBALL UNIVERSE</small></div></div>
-      <div className="top-search"><Search size={17}/><span>ابحث عن لاعب أو فريق أو حدث...</span><kbd>⌘ K</kbd></div>
-      <div className="top-actions">
-        <button className="currency"><Coins size={16}/><b>25,000</b><span>+</span></button>
-        <button className="currency gem"><Zap size={16}/><b>2,500</b><span>+</span></button>
-        <button className="icon-btn" aria-label="الإشعارات"><Bell size={19}/><i/></button>
-        <div className="profile"><div className="avatar">CR</div><div><b>لاعب جديد</b><small>المستوى 01</small></div><ChevronLeft size={15}/></div>
-      </div>
-    </header>
-
-    <div className="layout">
-      <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
-        <div className="side-caption">القائمة الرئيسية</div>
-        {nav.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${active === item.id ? "selected" : ""}`} onClick={() => { setActive(item.id); setMenuOpen(false); }}>
-          <Icon size={18}/><span>{item.label}</span>{item.id === "events" && <i className="nav-dot"/>}
-        </button>; })}
-        <div className="side-caption second">مسيرتك</div>
-        <button className="nav-item" onClick={() => setActive("profile")}><Award size={18}/><span>ملفي وإنجازاتي</span></button>
-        <button className="nav-item" onClick={() => setActive("settings")}><Settings size={18}/><span>الإعدادات</span></button>
-        <div className="sidebar-bottom"><div className="season-card"><Crown size={20}/><b>الموسم الأول</b><span>رحلتك نحو القمة تبدأ الآن</span><div className="season-progress"><i/></div><small>المستوى 1 من 100</small></div><div className="online"><i/> جميع الأنظمة تعمل</div></div>
-      </aside>
-
-      <section className="main-content">
-        <div className="welcome-row"><div><div className="eyebrow"><span/> الموسم الأول · 2026 / 2027</div><h1>{nav.find(n => n.id === active)?.label || (active === "profile" ? "ملفي وإنجازاتي" : "الإعدادات")}</h1><p>مرحباً بك في عالم CR7. حان وقت صناعة التاريخ.</p></div><button className="help-btn"><CircleHelp size={17}/> مركز المساعدة</button></div>
-
-        {active === "home" && <>
-          <section className="hero">
-            <div className="hero-bg"/>
-            <div className="hero-content"><div className="hero-label"><Zap size={14}/> الحدث الرئيسي</div><h2>ليلة <span>الأبطال</span></h2><p>كوّن فريق الأحلام، ادخل المنافسة، واكتب اسمك في سجل الأساطير.</p><div className="hero-meta"><span><Trophy size={15}/> جوائز حصرية</span><span><CalendarDays size={15}/> متاح الآن</span></div><button className="primary-btn" onClick={() => setActive("events")}>اكتشف الحدث <ArrowLeft size={17}/></button></div>
-            <div className="hero-stamp"><span>CR</span><b>7</b><small>CHAMPIONS<br/>NIGHT</small></div>
-            <div className="hero-pagination"><i className="on"/><i/><i/></div>
-          </section>
-          <div className="section-heading"><div><span className="eyebrow">YOUR FOOTBALL JOURNEY</span><h2>ابدأ رحلتك</h2></div><button className="text-link" onClick={() => setActive("play")}>كل الأوضاع <ChevronLeft size={16}/></button></div>
-          <div className="mode-grid">
-            <button className="mode-card mode-match" onClick={enterGame}><div className="mode-icon"><Play size={22}/></div><div><b>مباراة سريعة</b><span>ادخل الملعب وابدأ التحدي</span></div><ChevronLeft/></button>
-            <button className="mode-card mode-squad" onClick={() => setActive("club")}><div className="mode-icon"><Shield size={22}/></div><div><b>بناء التشكيلة</b><span>اصنع فريق أحلامك</span></div><ChevronLeft/></button>
-            <button className="mode-card mode-tourney" onClick={() => setActive("competitions")}><div className="mode-icon"><Trophy size={22}/></div><div><b>البطولات</b><span>نافس على الكأس</span></div><ChevronLeft/></button>
-          </div>
-          <div className="section-heading players-heading"><div><span className="eyebrow">PLAYER SPOTLIGHT</span><h2>نجوم الأسبوع</h2></div><button className="text-link" onClick={() => setActive("players")}>اكتشف اللاعبين <ChevronLeft size={16}/></button></div>
-          <div className="players-grid">{players.map((p) => <article className={`player-card ${p.color}`} key={p.name}><div className="player-top"><span>{p.pos}</span><b>{p.rating}</b></div><div className="player-silhouette"><Users size={54}/></div><div className="player-info"><small>{p.country} · SPECIAL EDITION</small><b>{p.name}</b><span>{p.stats}</span></div></article>)}</div>
+    <aside className={"sidebar " + (mobileMenu ? "open" : "")}>
+      <div className="side-brand"><div className="brand-mark"><ShieldCheck size={23}/></div><div><b>ELGOKER<span>.</span></b><small>TECH UNIVERSE</small></div><button className="icon-btn close-menu" onClick={() => setMobileMenu(false)}><X size={18}/></button></div>
+      <div className="side-user"><div className="avatar">E</div><div><b>{profileName}</b><small>مستكشف جديد</small></div><span className="online-dot"/></div>
+      <nav className="side-nav">{["المساحة الشخصية","الأكاديميات","المنافسة","المصادر","التواصل","الحساب"].map(group => <div className="nav-group" key={group}><small className="nav-caption">{group}</small>{nav.filter(n => n.group === group).map(n => { const Icon = n.icon; return <button key={n.id} className={"nav-link " + (section === n.id ? "active" : "")} onClick={() => go(n.id)}><Icon size={17}/><span>{n.label}</span>{n.id === "challenges" && <i className="nav-ping"/>}</button>; })}</div>)}</nav>
+      <div className="side-bottom"><div className="upgrade-box"><Sparkles size={18}/><b>ارفع مستواك</b><p>كل تحدٍ جديد يقربك من رتبة الخبراء.</p><button onClick={() => go("challenges")}>اكتشف التحديات <ArrowLeft size={14}/></button></div><small className="version">ELGOKER PLATFORM · v1.0</small></div>
+    </aside>
+    {mobileMenu && <button className="scrim" aria-label="إغلاق القائمة" onClick={() => setMobileMenu(false)}/>}
+    <section className="main-area">
+      <header className="topbar"><div className="top-left"><button className="icon-btn menu-btn" onClick={() => setMobileMenu(true)}><Menu size={20}/></button><div className="breadcrumb">ELGOKER <ChevronLeft size={13}/> <b>{title}</b></div></div><div className="top-actions"><div className="search-box"><Search size={16}/><input value={query} onChange={e => {setQuery(e.target.value); if(section !== "home" && !["cyber","programming","electronics","ai"].includes(section)) setSection("home");}} placeholder="ابحث عن دورة أو تحدٍ..."/></div><button className="icon-btn notification" onClick={() => setNotice("لا توجد إشعارات جديدة.")}><Bell size={18}/><i/></button><button className="top-profile" onClick={() => go("profile")}><div className="avatar mini">E</div><ChevronLeft size={14}/></button></div></header>
+      <div className="content">
+        {section === "home" && <>
+          <section className="hero"><div className="hero-noise"/><div className="hero-copy"><div className="eyebrow"><span className="live-dot"/> YOUR DIGITAL FRONTIER</div><h1>المستقبل لا ينتظر.<br/><em>اصنعه بنفسك.</em></h1><p>منصة واحدة لتتعلم الأمن السيبراني والبرمجة والإلكترونيات والذكاء الاصطناعي — وتحوّل المعرفة إلى مهارة حقيقية.</p><div className="hero-actions"><button className="primary-btn" onClick={() => go("cyber")}>ابدأ التعلم <ArrowLeft size={16}/></button><button className="ghost-btn" onClick={() => go("challenges")}><Target size={16}/> استكشف التحديات</button></div></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="hero-shield"><ShieldCheck size={76}/><span>SECURE<br/>YOUR FUTURE</span></div><div className="float-tag tag-one"><Activity size={14}/> SYSTEM ONLINE</div><div className="float-tag tag-two"><LockKeyhole size={14}/> KNOWLEDGE IS POWER</div></div><div className="hero-index">01 <span>/ 04</span></div></section>
+          <div className="welcome-row"><div><div className="section-kicker">YOUR COMMAND CENTER</div><h2>مساحتك التقنية</h2><p>كل خطوة صغيرة تصنع فرقًا كبيرًا.</p></div><button className="outline-btn" onClick={() => go("profile")}>عرض ملفي <ChevronLeft size={15}/></button></div>
+          <div className="stats-grid"><div className="stat-card"><div className="stat-icon purple"><Zap size={19}/></div><small>نقاط الخبرة</small><b>120 <span>XP</span></b><em>+20 هذا الأسبوع</em></div><div className="stat-card"><div className="stat-icon green"><GraduationCap size={19}/></div><small>الدورات النشطة</small><b>2</b><em>تابع من حيث توقفت</em></div><div className="stat-card"><div className="stat-icon orange"><Trophy size={19}/></div><small>التحديات المكتملة</small><b>3</b><em>واصل تحقيق الإنجازات</em></div><div className="stat-card"><div className="stat-icon blue"><Flame size={19}/></div><small>سلسلة التعلم</small><b>4 <span>أيام</span></b><em>لا تكسر السلسلة!</em></div></div>
+          <div className="section-head"><div><div className="section-kicker">LEARNING PATHS</div><h2>اختر مسارك القادم</h2></div><button className="text-btn" onClick={() => go("cyber")}>كل الأكاديميات <ChevronLeft size={15}/></button></div>
+          <div className="academy-grid"><button className="academy-tile cyber-tile" onClick={() => go("cyber")}><ShieldCheck size={26}/><b>الأمن السيبراني</b><small>احمِ الأنظمة واكتشف الثغرات بمسؤولية</small><span>استكشف المسار <ArrowLeft size={14}/></span></button><button className="academy-tile code-tile" onClick={() => go("programming")}><Code2 size={26}/><b>البرمجة والتطوير</b><small>حوّل أفكارك إلى منتجات رقمية</small><span>استكشف المسار <ArrowLeft size={14}/></span></button><button className="academy-tile hardware-tile" onClick={() => go("electronics")}><Cpu size={26}/><b>الإلكترونيات</b><small>اصنع أجهزة ومشاريع ذكية</small><span>استكشف المسار <ArrowLeft size={14}/></span></button><button className="academy-tile ai-tile" onClick={() => go("ai")}><BrainCircuit size={26}/><b>الذكاء الاصطناعي</b><small>اكتشف قوة البيانات والنماذج</small><span>استكشف المسار <ArrowLeft size={14}/></span></button></div>
+          <div className="section-head"><div><div className="section-kicker">PICK UP WHERE YOU LEFT</div><h2>أكمل التعلم</h2></div><button className="text-btn" onClick={() => go("programming")}>عرض الكل <ChevronLeft size={15}/></button></div><div className="course-grid">{courses.filter(c => c.progress > 0).map(courseCard)}</div>
+          <div className="section-head"><div><div className="section-kicker">FRESH MISSIONS</div><h2>تحديات تنتظرك</h2></div><button className="text-btn" onClick={() => go("challenges")}>كل التحديات <ChevronLeft size={15}/></button></div><div className="challenge-strip">{challenges.slice(0,2).map(c => <div className="challenge-mini" key={c.title}><div className="challenge-symbol"><Target size={20}/></div><div><b>{c.title}</b><small>{c.type} · {c.time}</small></div><span>+{c.xp} XP</span></div>)}</div>
         </>}
-
-        {active !== "home" && <section className="empty-section"><div className="empty-emblem">{(() => { const I = nav.find(n => n.id === active)?.icon || (active === "profile" ? Award : Settings); return <I size={34}/>; })()}</div><span className="eyebrow">CR7 FOOTBALL UNIVERSE</span><h2>{nav.find(n => n.id === active)?.label || (active === "profile" ? "ملفي وإنجازاتي" : "الإعدادات")}</h2><p>تم تجهيز القسم ضمن هيكل اللعبة. المرحلة التالية هي بناء وظائفه وربطه بقاعدة البيانات.</p><button className="primary-btn" onClick={() => setActive("home")}>العودة للرئيسية <ArrowLeft size={17}/></button></section>}
-
-        <footer className="footer"><span>© 2026 CR7 FOOTBALL UNIVERSE</span><span>BUILT FOR THE LOVE OF FOOTBALL</span></footer>
-      </section>
-      <aside className="right-rail"><div className="rail-title"><b>مركز اللاعب</b><span>PLAYER HUB</span></div><div className="level-panel"><div className="level-ring"><b>01</b><small>LVL</small></div><div><b>رحلتك بدأت</b><span>0 / 1,000 XP</span></div></div><div className="rail-block"><div className="rail-head">التحديات اليومية <span>0/3</span></div>{["العب مباراة واحدة","سجّل 3 أهداف","افتح مكافأة"].map((x,i)=><div className="challenge" key={x}><div className="challenge-icon">{i===0?<Gamepad2/>:i===1?<Swords/>:<Gift/>}</div><div><b>{x}</b><small>+ 100 XP</small></div><span className="challenge-check">○</span></div>)}</div><div className="rail-block"><div className="rail-head">آخر الأخبار <span>LIVE</span></div><div className="news-item"><i/><div><b>انطلاق الموسم الأول</b><small>مرحباً بك في CR7</small></div></div><div className="news-item"><i/><div><b>قريباً: أول بطولة</b><small>استعد للمنافسة</small></div></div></div><div className="rail-help"><Globe2 size={18}/><div><b>مجتمع CR7</b><span>العالم يجمع عشاق الكرة</span></div></div></aside>
-    </div>
+        {["cyber","programming","electronics","ai"].includes(section) && <><div className="page-banner"><div className="section-kicker">ELGOKER ACADEMY / {section.toUpperCase()}</div><h1>{title}</h1><p>{section === "cyber" ? "تعلم كيف تحمي العالم الرقمي — من المبادئ إلى المختبرات العملية الآمنة." : section === "programming" ? "ابنِ مهاراتك البرمجية وحوّل أفكارك إلى تطبيقات حقيقية." : section === "electronics" ? "اكتشف عالم الدوائر والمتحكمات والمشاريع الذكية." : "افهم الذكاء الاصطناعي وابدأ ببناء حلول مسؤولة."}</p><div className="banner-chips"><span><BookOpen size={14}/> مسارات تعليمية</span><span><Award size={14}/> XP وشارات</span><span><ShieldCheck size={14}/> تعلم آمن</span></div></div><div className="filter-row"><div className="filter-tabs">{[{id:"all",label:"الكل"},{id:"cyber",label:"الأمن السيبراني"},{id:"programming",label:"البرمجة"},{id:"electronics",label:"الإلكترونيات"},{id:"ai",label:"الذكاء الاصطناعي"}].map(t=><button key={t.id} className={category===t.id?"selected":""} onClick={()=>setCategory(t.id)}>{t.label}</button>)}</div><span className="muted">{filtered.length} مسارات</span></div><div className="course-grid">{filtered.filter(c => c.category === section || category !== "all").map(courseCard)}</div>{filtered.filter(c=>c.category===section).length===0 && <div className="empty-state"><Layers3 size={28}/><b>المسارات قيد الإعداد</b><p>سيتم إضافة محتوى متدرج وتمارين ومشاريع لهذا التخصص.</p></div>}</>}
+        {section === "challenges" && <><div className="page-banner"><div className="section-kicker">COMPETE · LEARN · LEVEL UP</div><h1>ساحة التحديات</h1><p>اختبر مهاراتك في تحديات تعليمية متدرجة. كل تحدٍ مكتمل يضيف خبرة إلى ملفك.</p><div className="banner-chips"><span><Trophy size={14}/> ترتيب المتنافسين</span><span><Zap size={14}/> نقاط خبرة</span><span><Target size={14}/> تحديات عملية</span></div></div><div className="stats-grid compact-stats"><div className="stat-card"><small>إجمالي نقاطك</small><b>120 XP</b></div><div className="stat-card"><small>مكتمل</small><b>3</b></div><div className="stat-card"><small>ترتيبك</small><b>#—</b></div><div className="stat-card"><small>شارة قادمة</small><b>المستكشف</b></div></div><div className="challenge-list">{challenges.map((c,i)=><article className="challenge-row" key={c.title}><div className="challenge-symbol"><Target size={22}/></div><div className="challenge-info"><b>{c.title}</b><small>{c.type} · {c.level} · <Clock3 size={12}/> {c.time}</small></div><span className="xp-pill">+{c.xp} XP</span><button className="outline-btn" onClick={()=>{setActiveQuiz(true);setQuizAnswer("");}} disabled={c.status!=="متاح"}>{c.status==="متاح"?"ابدأ التحدي":"قريبًا"}</button></article>)}</div>{activeQuiz&&<div className="modal-backdrop"><div className="quiz-modal"><button className="icon-btn modal-close" onClick={()=>setActiveQuiz(false)}><X/></button><div className="section-kicker">QUICK KNOWLEDGE CHECK</div><h2>اختبار معلوماتك</h2><p>ما المبدأ الأساسي الذي يضمن أن المستخدم لا يصل إلا إلى البيانات المصرح له بها؟</p>{["تشفير الملفات فقط","التحقق من الصلاحيات والتحكم في الوصول","زيادة سرعة الخادم"].map((v,i)=><button className={"answer-option "+(quizAnswer===v?"chosen":"")} key={v} onClick={()=>setQuizAnswer(v)}>{String.fromCharCode(65+i)}. {v}</button>)}{quizAnswer&&<div className={quizAnswer.startsWith("التحقق")?"correct-note":"wrong-note"}>{quizAnswer.startsWith("التحقق")?"إجابة صحيحة! ممتاز.":"ليست الإجابة الصحيحة. راجع مفهوم التحكم في الوصول."}</div>}<button className="primary-btn full" onClick={()=>{if(quizAnswer.startsWith("التحقق")) setNotice("أحسنت! تم تسجيل إجابتك في نموذج العرض.");setActiveQuiz(false);}}>إنهاء الاختبار</button></div></div>}</>}
+        {section === "library" && <><div className="page-banner"><div className="section-kicker">KNOWLEDGE ARCHIVE</div><h1>المكتبة الرقمية</h1><p>مساحة منظمة للكتب والمراجع والملخصات وأوراق العمل والامتحانات.</p></div><div className="library-grid">{[{t:"دليل أساسيات الأمن السيبراني",s:"مرجع تعليمي · PDF",i:Shield},{t:"Python للمبتدئين",s:"كتاب تدريبي · PDF",i:Code2},{t:"مبادئ الإلكترونيات",s:"ملزمة تعليمية · PDF",i:Cpu},{t:"مدخل إلى الذكاء الاصطناعي",s:"ملخص ومراجعة · PDF",i:BrainCircuit}].map((x,i)=>{const I=x.i;return <article className="library-card" key={x.t}><div className="pdf-icon"><I size={24}/></div><div><b>{x.t}</b><small>{x.s}</small></div><button className="icon-btn" onClick={()=>setNotice("سيتم إتاحة الملف بعد رفع المحتوى الأصلي إلى المكتبة.")}><FileText size={18}/></button></article>})}</div><div className="empty-state slim"><FileText size={25}/><b>المكتبة في مرحلة التجهيز</b><p>لن نعرض ملفات وهمية؛ ستظهر روابط التحميل بعد إضافة ملفات PDF الفعلية.</p></div></>}
+        {section === "community" && <><div className="page-banner"><div className="section-kicker">BUILD TOGETHER</div><h1>المجتمع التقني</h1><p>تواصل مع المتعلمين، شارك مشاريعك، وابحث عن فريق يبني معك.</p></div><div className="community-grid"><div className="community-card"><Users size={26}/><h3>المجموعات التقنية</h3><p>مساحات للنقاش والتعاون حسب التخصص.</p><button className="outline-btn" onClick={()=>setNotice("سيتم تفعيل المجموعات بعد إعداد نظام الحسابات.")}>قريبًا</button></div><div className="community-card"><MessageSquare size={26}/><h3>الأسئلة والنقاشات</h3><p>اطرح سؤالك وشارك ما تعلمته مع الآخرين.</p><button className="outline-btn" onClick={()=>setNotice("سيتم تفعيل النقاشات بعد إعداد قاعدة البيانات.")}>قريبًا</button></div><div className="community-card"><Rocket size={26}/><h3>اعرض مشروعك</h3><p>اعرض أعمالك وابحث عن شركاء للمشاريع.</p><button className="outline-btn" onClick={()=>setNotice("سيتم تفعيل معرض المشاريع قريبًا.")}>قريبًا</button></div></div></>}
+        {section === "profile" && <><div className="page-banner"><div className="section-kicker">YOUR IDENTITY</div><h1>ملفي الشخصي</h1><p>تابع مستواك وتقدمك وإنجازاتك في ELGOKER.</p></div><div className="profile-panel"><div className="profile-avatar">E</div><div className="profile-details"><b>{profileName}</b><span>مستكشف رقمي · المستوى 1</span><div className="profile-badges"><span><Star size={13}/> عضو جديد</span><span><Zap size={13}/> 120 XP</span></div></div><button className="outline-btn" onClick={()=>setNotice("تعديل الملف الشخصي سيتاح بعد تفعيل الحسابات.")}>تعديل الملف</button></div><div className="section-head"><div><div className="section-kicker">YOUR PROGRESS</div><h2>مستوى المستكشف</h2></div><b className="xp-total">120 / 500 XP</b></div><div className="level-panel"><div className="level-track"><i style={{width:"24%"}}/></div><p>اجمع 380 نقطة خبرة للوصول إلى المستوى التالي.</p></div><div className="stats-grid"><div className="stat-card"><small>الدروس المكتملة</small><b>8</b></div><div className="stat-card"><small>الإنجازات</small><b>2</b></div><div className="stat-card"><small>أيام التعلم</small><b>4</b></div><div className="stat-card"><small>ترتيب المجتمع</small><b>—</b></div></div></>}
+        {section === "settings" && <><div className="page-banner"><div className="section-kicker">PREFERENCES & SECURITY</div><h1>الإعدادات</h1><p>إدارة حسابك وتجربة استخدامك وأمانك.</p></div><div className="settings-list">{[{i:UserRound,t:"بيانات الحساب",d:"الاسم واسم المستخدم والصورة الشخصية"},{i:LockKeyhole,t:"الأمان والخصوصية",d:"جلسات الدخول وكلمة المرور"},{i:Bell,t:"الإشعارات",d:"تفضيلات التنبيهات والتحديثات"},{i:Globe,t:"اللغة والمظهر",d:"العربية وإعدادات العرض"}].map(x=>{const I=x.i;return <button className="setting-row" key={x.t} onClick={()=>setNotice("سيتم تفعيل هذا الخيار بعد اكتمال نظام الحسابات.")}><I size={20}/><span><b>{x.t}</b><small>{x.d}</small></span><ChevronLeft size={17}/></button>})}</div></>}
+        {(section === "login" || section === "signup") && <div className="auth-wrap"><div className="auth-card"><div className="brand-mark"><ShieldCheck size={25}/></div><div className="section-kicker">WELCOME TO ELGOKER</div><h1>{section==="signup"?"ابدأ رحلتك التقنية":"مرحبًا بعودتك"}</h1><p>{section==="signup"?"أنشئ هويتك وانضم إلى مجتمع المعرفة والابتكار.":"سجّل الدخول لمتابعة رحلتك وإنجازاتك."}</p><form onSubmit={e=>{e.preventDefault();setNotice("واجهة الحساب جاهزة، لكن تسجيل الدخول الفعلي ينتظر ربط Supabase وتفعيل سياسات الأمان.");}}><label>رقم الهاتف أو اسم المستخدم<input required placeholder="أدخل رقم الهاتف أو اسم المستخدم"/></label>{section==="signup"&&<><label>الاسم الكامل<input required placeholder="اسمك الظاهر على المنصة" onChange={e=>setProfileName(e.target.value||"زائر ELGOKER")}/></label><label>اسم المستخدم<input required placeholder="اختر اسم مستخدم"/></label></>}<label>كلمة المرور<div className="password-input"><input required type={showPass?"text":"password"} placeholder="••••••••"/><button type="button" onClick={()=>setShowPass(!showPass)}>{showPass?<EyeOff size={17}/>:<Eye size={17}/>}</button></div></label>{section==="signup"&&<label>تأكيد كلمة المرور<input required type="password" placeholder="أعد كتابة كلمة المرور"/></label>}<button className="primary-btn full" type="submit">{section==="signup"?"إنشاء حساب":"تسجيل الدخول"} <ArrowLeft size={16}/></button></form><div className="auth-switch">{section==="signup"?"لديك حساب بالفعل؟":"ليس لديك حساب؟"} <button onClick={()=>go(section==="signup"?"login":"signup")}>{section==="signup"?"تسجيل الدخول":"إنشاء حساب"}</button></div><div className="secure-note"><LockKeyhole size={14}/> لن يتم إرسال أو حفظ كلمة المرور قبل ربط نظام المصادقة الآمن.</div></div></div>}
+      </div>
+      <footer className="footer"><span>© 2026 ELGOKER. ALL RIGHTS RESERVED.</span><span>BUILT FOR THE CURIOUS <Sparkles size={13}/></span></footer>
+    </section>
+    {notice && <div className="toast"><CheckCircle2 size={17}/><span>{notice}</span><button onClick={()=>setNotice("")}><X size={15}/></button></div>}
   </main>;
 }

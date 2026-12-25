@@ -1,6 +1,6 @@
 {
-  "name": "cr7-football-universe",
-  "version": "0.1.0",
+  "name": "elgoker-platform",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
